@@ -1,0 +1,14 @@
+[page] daemon ready backend=opfs
+[page] jre fetch=2485ms gunzip=4811ms files=95 size=67324621
+[page] jre seeded 67324621 bytes in 225372ms
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+page.waitForFunction: Target crashed 
+    at /home/hatch/workspace/async-vfs-runtime/forks/openjdk/probe/qa-jre-vfs.mjs:21:14 {
+  log: [],
+  name: 'Error'
+}
+
+Node.js v24.22.1

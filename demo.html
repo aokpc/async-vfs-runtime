@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>async-vfs-runtime demo</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; }
+  pre { background: #111; color: #ddd; padding: 1rem; overflow: auto; min-height: 12rem; }
+  button { margin-right: .5rem; padding: .4rem .8rem; }
+</style>
+</head>
+<body>
+<h1>async-vfs-runtime</h1>
+<p>同一非同期FS基盤（VFSデーモン）上で、複数プロセスを同時実行するデモ。
+crossOriginIsolated: <span id="coi">?</span></p>
+<button id="run-node">Node 2プロセス同時 append</button>
+<button id="list">ファイル一覧</button>
+<p>ブラウザ実測検証（結果は下のログと window.__verifyResults）:</p>
+<button id="verify-python">Python warm pool</button>
+<button id="verify-clang">clang 74MB</button>
+<button id="verify-elf">ELF</button>
+<button id="verify-all">全検証</button>
+<p>Wayland コンポジタ核 + XWayland シム（canvas 合成、クリック/キー入力可）:</p>
+<button id="wayland-demo">Wayland デモ</button>
+<button id="java-gui">Java GUI (AWT/Swing)</button>
+<button id="java-copy">Java をコンポジタへコピー統合</button>
+<br>
+<div id="display-wrap" style="position:relative; width:800px; height:450px;
+  margin-top:.5rem">
+  <canvas id="display" width="800" height="450" tabindex="0"
+    style="border:1px solid #888; position:absolute; inset:0"></canvas>
+  <!-- x11.wasm の root。canvas と同じ領域に重ねる。root 自体は入力を
+       透過し、window canvas のみ入力を受ける -->
+  <div id="x11-wasm-root" style="position:absolute; inset:0;
+    overflow:hidden; pointer-events:none"></div>
+  <style>#x11-wasm-root canvas { pointer-events:auto; }</style>
+</div>
+<pre id="log"></pre>
+<script type="module" src="./src/demo/main.js"></script>
+</body>
+</html>

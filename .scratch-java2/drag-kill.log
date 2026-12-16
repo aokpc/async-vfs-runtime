@@ -1,0 +1,212 @@
+GUI READY after 268.8s
+before drag {
+  "surface": {
+    "x": 260,
+    "y": 24,
+    "w": 240,
+    "h": 120,
+    "title": "Swing probe"
+  },
+  "canvasRect": {
+    "left": 32,
+    "top": 363.78125
+  },
+  "javaCanvases": [
+    {
+      "w": 800,
+      "h": 450
+    },
+    {
+      "w": 16,
+      "h": 16
+    },
+    {
+      "w": 240,
+      "h": 160
+    },
+    {
+      "w": 240,
+      "h": 160
+    },
+    {
+      "w": 240,
+      "h": 160
+    },
+    {
+      "w": 16,
+      "h": 16
+    },
+    {
+      "w": 240,
+      "h": 120
+    },
+    {
+      "w": 240,
+      "h": 120
+    }
+  ],
+  "moduleKeys": {
+    "PThread": "undefined",
+    "terminateAllThreads": "undefined",
+    "_exit": "undefined",
+    "abort": "undefined"
+  }
+}
+after drag {
+  "surface": {
+    "x": 260,
+    "y": 24,
+    "w": 360,
+    "h": 190,
+    "title": "Swing probe"
+  },
+  "javaCanvases": [
+    {
+      "w": 800,
+      "h": 450
+    },
+    {
+      "w": 16,
+      "h": 16
+    },
+    {
+      "w": 240,
+      "h": 160
+    },
+    {
+      "w": 240,
+      "h": 160
+    },
+    {
+      "w": 240,
+      "h": 160
+    },
+    {
+      "w": 16,
+      "h": 16
+    },
+    {
+      "w": 360,
+      "h": 190
+    },
+    {
+      "w": 360,
+      "h": 190
+    }
+  ],
+  "copyLog": [
+    "java copy: surface for canvas 240x160",
+    "java copy: surface for canvas 240x120",
+    "java copy mode: on (adaptive poll 33-500ms, diff detect)",
+    "java copy: resize -> 248x125 result=1",
+    "java copy: resize -> 256x130 result=1",
+    "java copy: resize -> 256x130 result=1",
+    "java copy: resize -> 256x130 result=1",
+    "java copy: resize -> 264x135 result=1",
+    "java copy: resize -> 264x135 result=1",
+    "java copy: resize -> 264x135 result=1",
+    "java copy: resize -> 272x140 result=1",
+    "java copy: resize -> 272x140 result=1",
+    "java copy: resize -> 272x140 result=1",
+    "java copy: resize -> 280x145 result=1",
+    "java copy: resize -> 280x145 result=1",
+    "java copy: resize -> 280x145 result=1",
+    "java copy: resize -> 288x150 result=1",
+    "java copy: resize -> 288x150 result=1",
+    "java copy: resize -> 296x155 result=1",
+    "java copy: resize -> 296x155 result=1",
+    "java copy: resize -> 296x155 result=1",
+    "java copy: resize -> 304x160 result=1",
+    "java copy: resize -> 304x160 result=1",
+    "java copy: resize -> 304x160 result=1",
+    "java copy: resize -> 312x165 result=1",
+    "java copy: resize -> 312x165 result=1",
+    "java copy: resize -> 312x165 result=1",
+    "java copy: resize -> 320x170 result=1",
+    "java copy: resize -> 320x170 result=1",
+    "java copy: resize -> 320x170 result=1",
+    "java copy: resize -> 320x170 result=1",
+    "java copy: resize -> 320x170 result=1",
+    "java copy: resize -> 320x170 result=1",
+    "java copy: resize -> 320x170 result=1",
+    "java copy: resize -> 320x170 result=1",
+    "java copy: resize -> 320x170 result=1",
+    "java copy: resize -> 320x170 result=1",
+    "java copy: resize -> 320x170 result=1",
+    "java copy: resize -> 324x172 result=1",
+    "java copy: resize -> 324x172 result=1",
+    "java copy: resize -> 328x174 result=1",
+    "java copy: resize -> 328x174 result=1",
+    "java copy: resize -> 332x176 result=1",
+    "java copy: resize -> 332x176 result=1",
+    "java copy: resize -> 332x176 result=1",
+    "java copy: resize -> 336x178 result=1",
+    "java copy: resize -> 340x180 result=1",
+    "java copy: resize -> 340x180 result=1",
+    "java copy: resize -> 340x180 result=1",
+    "java copy: resize -> 344x182 result=1",
+    "java copy: resize -> 344x182 result=1",
+    "java copy: resize -> 344x182 result=1",
+    "java copy: resize -> 348x184 result=1",
+    "java copy: resize -> 348x184 result=1",
+    "java copy: resize -> 348x184 result=1",
+    "java copy: resize -> 352x186 result=1",
+    "java copy: resize -> 352x186 result=1",
+    "java copy: resize -> 352x186 result=1",
+    "java copy: resize -> 356x188 result=1",
+    "java copy: resize -> 356x188 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1",
+    "java copy: resize -> 360x190 result=1"
+  ]
+}
+kill tried {"tried":["requestWindowClose"],"exited":false}
+kill state after 10s {
+  "exited": false,
+  "exitCode": null,
+  "lines": [
+    "JFrame visible=true",
+    "GUI READY",
+    "AWT WINDOW_CLOSING",
+    "AWT DISPOSED",
+    "SWING WINDOW_CLOSING"
+  ]
+}

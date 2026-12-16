@@ -1,0 +1,118 @@
+[page] openjdk21.js loaded 205ms coi=true
+[page] [headless-source-1] HELLO-RUN one
+[page] [headless-source-1] done factory=9687ms main=32178ms total=41864ms exit=0 heap=268435456
+[page] [headless-source-2] HELLO-RUN two
+[page] [headless-source-2] done factory=9299ms main=32208ms total=41506ms exit=0 heap=268435456
+[page] [headless-jar stderr] Error: An unexpected error occurred while trying to open file /app/hello.jar
+[page] [headless-jar] done factory=11787ms main=9512ms total=21298ms exit=1 heap=268435456
+[page] [gui-1] GUI-SHOWN first
+[page] [gui-1] GUI-DISPOSED first
+[page] [gui-1] done factory=18610ms main=74086ms total=92695ms exit=0 heap=268435456
+[page] [gui-2] GUI-SHOWN second
+[page] [gui-2] GUI-DISPOSED second
+[page] [gui-2] done factory=8722ms main=42669ms total=51391ms exit=0 heap=268435456
+[page] ALL DONE
+total 249.7s
+{
+  "coi": true,
+  "runs": [
+    {
+      "label": "headless-source-1",
+      "lines": [
+        "HELLO-RUN one"
+      ],
+      "jreProgress": 58528229,
+      "factoryMs": 9687,
+      "heapBytes": 268435456,
+      "exitCode": 0,
+      "mainMs": 32178,
+      "totalMs": 41864,
+      "firstOutMs": 41098,
+      "backend": false
+    },
+    {
+      "label": "headless-source-2",
+      "lines": [
+        "HELLO-RUN two"
+      ],
+      "jreProgress": 58528229,
+      "factoryMs": 9299,
+      "heapBytes": 268435456,
+      "exitCode": 0,
+      "mainMs": 32208,
+      "totalMs": 41506,
+      "firstOutMs": 40828,
+      "backend": false
+    },
+    {
+      "label": "headless-jar",
+      "lines": [
+        "[stderr] Error: An unexpected error occurred while trying to open file /app/hello.jar"
+      ],
+      "jreProgress": 58528229,
+      "factoryMs": 11787,
+      "heapBytes": 268435456,
+      "exitCode": 1,
+      "mainMs": 9512,
+      "totalMs": 21298,
+      "firstOutMs": null,
+      "backend": false
+    },
+    {
+      "label": "gui-1",
+      "lines": [
+        "GUI-SHOWN first",
+        "GUI-DISPOSED first"
+      ],
+      "jreProgress": 58528229,
+      "factoryMs": 18610,
+      "heapBytes": 268435456,
+      "exitCode": 0,
+      "mainMs": 74086,
+      "totalMs": 92695,
+      "firstOutMs": 89410,
+      "backend": true
+    },
+    {
+      "label": "gui-2",
+      "lines": [
+        "GUI-SHOWN second",
+        "GUI-DISPOSED second"
+      ],
+      "jreProgress": 58528229,
+      "factoryMs": 8722,
+      "heapBytes": 268435456,
+      "exitCode": 0,
+      "mainMs": 42669,
+      "totalMs": 51391,
+      "firstOutMs": 47825,
+      "backend": true
+    }
+  ],
+  "done": true,
+  "scriptMs": 205,
+  "root1Canvases": 1,
+  "root2Canvases": 1,
+  "resources": {
+    "openjdk21.js": {
+      "count": 66,
+      "transferBytes": 28278756,
+      "maxDurationMs": 191
+    },
+    "openjdk21.wasm": {
+      "count": 5,
+      "transferBytes": 37597690,
+      "maxDurationMs": 2124
+    },
+    "openjdk21-jre.json": {
+      "count": 5,
+      "transferBytes": 32555,
+      "maxDurationMs": 103
+    },
+    "openjdk21-jre.data.gz": {
+      "count": 5,
+      "transferBytes": 292642645,
+      "maxDurationMs": 3883
+    }
+  }
+}

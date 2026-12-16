@@ -1,0 +1,1 @@
+{"description":"同一非同期FS基盤＋同時実行のブラウザ実行環境プロトタイプ（Node.js / C / Python / Linux ELF）","name":"async-vfs-runtime","private":true,"scripts":{"serve":"node scripts/serve.mjs","test":"node --test test/*.test.js"},"type":"module","version":"0.1.0"}

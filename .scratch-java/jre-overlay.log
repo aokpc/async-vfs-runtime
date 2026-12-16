@@ -1,0 +1,13 @@
+[page] daemon ready backend=opfs
+[page] jre overlay mounted fetch=3102ms total=4331ms
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+page.waitForFunction: Target crashed 
+    at /home/hatch/workspace/async-vfs-runtime/forks/openjdk/probe/qa-jre-vfs.mjs:21:14 {
+  log: [],
+  name: 'Error'
+}
+
+Node.js v24.22.1

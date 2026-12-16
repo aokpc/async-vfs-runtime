@@ -1,0 +1,48 @@
+[page] openjdk21.js loaded 303ms coi=true
+[page] [headless-jar] hello from jar, args=x,y
+[page] [headless-jar stderr] Exception in thread "main" java.nio.file.NoSuchFileException: /home/user/workspace/from-jar.txt
+[page] [headless-jar stderr] 	at java.base@21.0.10-internal/sun.nio.fs.UnixException.translateToIOException(Unknown Source)
+[page] [headless-jar stderr] 	at java.base@21.0.10-internal/sun.nio.fs.UnixException.rethrowAsIOException(Unknown Source)
+[page] [headless-jar stderr] 	at java.base@21.0.10-internal/sun.nio.fs.UnixException.rethrowAsIOException(Unknown Source)
+[page] [headless-jar stderr] 	at java.base@21.0.10-internal/sun.nio.fs.UnixFileSystemProvider.newByteChannel(Unknown Source)
+[page] [headless-jar stderr] 	at java.base@21.0.10-internal/java.nio.file.spi.FileSystemProvider.newOutputStream(Unknown Source)
+[page] [headless-jar stderr] 	at java.base@21.0.10-internal/java.nio.file.Files.newOutputStream(Unknown Source)
+[page] [headless-jar stderr] 	at java.base@21.0.10-internal/java.nio.file.Files.write(Unknown Source)
+[page] [headless-jar stderr] 	at java.base@21.0.10-internal/java.nio.file.Files.writeString(Unknown Source)
+[page] [headless-jar stderr] 	at java.base@21.0.10-internal/java.nio.file.Files.writeString(Unknown Source)
+[page] [headless-jar stderr] 	at HelloJar.main(HelloJar.java:5)
+[page] [headless-jar] done factory=12491ms main=13106ms total=25610ms exit=1 heap=268435456
+[page] ALL DONE
+total 26.7s
+{
+  "coi": true,
+  "runs": [
+    {
+      "label": "headless-jar",
+      "lines": [
+        "hello from jar, args=x,y",
+        "[stderr] Exception in thread \"main\" java.nio.file.NoSuchFileException: /home/user/workspace/from-jar.txt",
+        "[stderr] \tat java.base@21.0.10-internal/sun.nio.fs.UnixException.translateToIOException(Unknown Source)",
+        "[stderr] \tat java.base@21.0.10-internal/sun.nio.fs.UnixException.rethrowAsIOException(Unknown Source)",
+        "[stderr] \tat java.base@21.0.10-internal/sun.nio.fs.UnixException.rethrowAsIOException(Unknown Source)",
+        "[stderr] \tat java.base@21.0.10-internal/sun.nio.fs.UnixFileSystemProvider.newByteChannel(Unknown Source)",
+        "[stderr] \tat java.base@21.0.10-internal/java.nio.file.spi.FileSystemProvider.newOutputStream(Unknown Source)",
+        "[stderr] \tat java.base@21.0.10-internal/java.nio.file.Files.newOutputStream(Unknown Source)",
+        "[stderr] \tat java.base@21.0.10-internal/java.nio.file.Files.write(Unknown Source)",
+        "[stderr] \tat java.base@21.0.10-internal/java.nio.file.Files.writeString(Unknown Source)",
+        "[stderr] \tat java.base@21.0.10-internal/java.nio.file.Files.writeString(Unknown Source)",
+        "[stderr] \tat HelloJar.main(HelloJar.java:5)"
+      ],
+      "jreProgress": 58528229,
+      "factoryMs": 12491,
+      "heapBytes": 268435456,
+      "exitCode": 1,
+      "mainMs": 13106,
+      "totalMs": 25610,
+      "firstOutMs": 23829,
+      "backend": false
+    }
+  ],
+  "done": true,
+  "scriptMs": 303
+}

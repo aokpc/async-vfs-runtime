@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>async-vfs-runtime shell</title>
+<style>
+  body { margin: 0; background: #111; color: #ddd;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  #term { padding: 1rem 1rem 0; white-space: pre-wrap; word-break: break-all;
+    overflow-y: auto; height: calc(100vh - 3.5rem); box-sizing: border-box; }
+  #line { display: flex; align-items: center; gap: .5rem;
+    padding: .5rem 1rem 1rem; }
+  #prompt { color: #7ee787; white-space: pre; }
+  #input { flex: 1; background: transparent; border: none; outline: none;
+    color: #ddd; font: inherit; }
+</style>
+<script src="./coi-serviceworker.js"></script>
+</head>
+<body>
+<pre id="term"></pre>
+<div id="line"><span id="prompt">avfs:~$ </span><input id="input" disabled
+  autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+<script type="module" src="./src/shell/main.js"></script>
+</body>
+</html>

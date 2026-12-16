@@ -1,0 +1,56 @@
+GUI READY after 147.5s
+timings { scriptMs: 1114, prefetchMs: 3907, factoryMs: 8806 }
+copy on {"surfaces":[{"title":"AWT probe","w":240,"h":160},{"title":"Swing probe","w":240,"h":120}],"stats":{"syncs":8,"presents":0,"diffSkips":8},"delay":500}
+after idle 10s {"stats":{"syncs":26,"presents":0,"diffSkips":26},"delay":500}
+maximize {"maximized":true,"w":240,"h":120}
+after maximize {"surfaces":[{"title":"Swing probe","w":800,"h":426}],"canvases":[{"w":800,"h":450},{"w":16,"h":16},{"w":240,"h":160},{"w":240,"h":160},{"w":240,"h":160},{"w":16,"h":16},{"w":800,"h":426},{"w":800,"h":426}],"stats":{"syncs":46,"presents":3,"diffSkips":43}}
+after restore {
+  "surfaces": [
+    {
+      "title": "Swing probe",
+      "w": 240,
+      "h": 120
+    }
+  ],
+  "canvases": [
+    {
+      "w": 800,
+      "h": 450
+    },
+    {
+      "w": 16,
+      "h": 16
+    },
+    {
+      "w": 240,
+      "h": 160
+    },
+    {
+      "w": 240,
+      "h": 160
+    },
+    {
+      "w": 240,
+      "h": 160
+    },
+    {
+      "w": 16,
+      "h": 16
+    },
+    {
+      "w": 240,
+      "h": 120
+    },
+    {
+      "w": 240,
+      "h": 120
+    }
+  ],
+  "copyLog": [
+    "java copy: surface for canvas 240x160",
+    "java copy: surface for canvas 240x120",
+    "java copy mode: on (adaptive poll 33-500ms, diff detect)",
+    "java copy: resize -> 800x426 result=1",
+    "java copy: resize -> 240x120 result=1"
+  ]
+}

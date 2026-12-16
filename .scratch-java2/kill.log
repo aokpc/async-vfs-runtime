@@ -1,0 +1,44 @@
+[page] daemon ready backend=opfs mode=overlay
+[page] overlay mounted 5711ms modules=50425301
+[page] release: JAVA_VERSION="21.0.10"
+MODULES="java.base java.compiler java.datatransfer java.xml java.prefs java.desktop java.instrument java.logging java.management java.security.sasl java.naming java.rmi java.man
+[page] lib entries: ct.sym,fontconfig.properties,fonts,jfr,jvm.cfg,libawt_headless.so,libawt_xawt.so,libawt.so,libdt_socket.so,libextnet.so,libfallbackLinker.so,libfontmanager.so,libfreetype.so,libinstrument.so,libj2gss.so,libj2pcsc.so,libj2pkcs11.so,libjaas.so,libjava.so,libjavajpeg.so,libjawt.so,libjdwp.so,libjimage.so,libjli.so,libjsound.so,liblcms.so,libmanagement_agent.so,libmanagement_ext.so,libmanagement.so,libmlib_image.so,libnet.so,libnio.so,libprefs.so,librmi.so,libsplashscreen.so,libsyslookup.so,libverify.so,libzip.so,modules,psfont.properties.ja,psfontj2d.properties,security,tzdb.dat,zero
+[page] [vfs-1 stderr] [timings] {"factoryScriptMs":279,"moduleMs":2711,"javaFS":false,"memalign":"undefined","malloc":"function","heapU8":268435456}
+[page] [vfs-1] HELLO /java
+[page] [vfs-1] kill() at 1797355562255.17ms
+[page] [vfs-1] exit=137 heap=undefined 100006ms
+[page] [vfs-2 stderr] [timings] {"factoryScriptMs":369,"moduleMs":2825,"javaFS":false,"memalign":"undefined","malloc":"function","heapU8":268435456}
+[page] [vfs-2] HELLO /java
+[page] [vfs-2] exit=0 heap=463994880 84211ms
+[page] ALL DONE
+total 192.5s
+{
+  "coi": true,
+  "steps": [
+    {
+      "label": "vfs-1",
+      "code": 137,
+      "ms": 100006,
+      "out": "[timings] {\"factoryScriptMs\":279,\"moduleMs\":2711,\"javaFS\":false,\"memalign\":\"undefined\",\"malloc\":\"function\",\"heapU8\":268435456}\nHELLO /java\n"
+    },
+    {
+      "label": "vfs-2",
+      "code": 0,
+      "heapBytes": 463994880,
+      "ms": 84211,
+      "out": "[timings] {\"factoryScriptMs\":369,\"moduleMs\":2825,\"javaFS\":false,\"memalign\":\"undefined\",\"malloc\":\"function\",\"heapU8\":268435456}\nHELLO /java\n"
+    }
+  ],
+  "done": true,
+  "backend": "opfs",
+  "currentProc": {
+    "pid": 2,
+    "exit": {},
+    "stdinQueuedBytes": 0,
+    "stdinBufferedBytes": 0,
+    "stdinBackpressured": false,
+    "stdinQueueLimitBytes": 1048576,
+    "stdinReaderClosed": false
+  },
+  "killAt": 108118.59999999963
+}
