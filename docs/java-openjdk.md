@@ -391,3 +391,22 @@ PutImage で送る。入力はシムの X イベントを Queue* 呼び出しへ
 - 残制限: 描画再現は最小（グラブ・セレクション・カーソル・
   クリップボード・IME 未転送）。ページ実行（overlay/copy）は
   フォールバックとして残るが、そちらは強制終了不可のまま。
+
+## JButton 文字の豆腐化修正（2026-12-17）
+
+- 症状: Swing JButton("Click") の文字が単色の帯（豆腐化）になる。
+- 原因: Swing の文字描画は drawText ではなく、グリフマスク
+  pixmap（1bpp putImage）を stipple とした FillStippled
+  （fillStyle=2）の矩形塗りで来る。XWayland バックエンドが
+  setDrawStyle の fillStyle/stipple/tile/tsOrigin を捨てて単色塗り
+  していたため、文字領域全体が塗り潰されていた。あわせて
+  putImage の 1bpp 展開未対応、clip 矩形（{x,y,width,height}
+  配列）の形式誤りと未適用、clipMask 未対応、copyPlane の
+  plane/transparentZero 未対応もあった。
+- 修正: DOM バックエンド相当に、FillTiled/FillStippled/
+  FillOpaqueStippled のパターン塗り（tsOrigin 反映）、1bpp
+  putImage/getImage、clip/clipMask 適用、copyPlane ビット判定、
+  フォント名の引用を実装した。
+- 実測: headless Chrome で Swing JButton "Click me" が読める
+  ことをスクリーンショット確認。公開 URL の
+  `java-gui examples/java/Gui.java` でも確認済み。
