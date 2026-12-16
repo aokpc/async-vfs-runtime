@@ -30,7 +30,7 @@ const README = `# async-vfs-runtime shell 使い方
     python -c '<code>'          Pythonコードを直接実行
     python <file.py> [args...]  Pythonファイルを実行（初回はCDNからPyodide取得）
     java <file.java> [args...]  Javaソースファイルを実行
-    java-gui                    同梱AWT/SwingデモをWayland overlayへ表示
+    java-gui [<file.java>]      Java GUIをWorker実行でoverlayへ表示
     clang <args...>             Cをwasm32-wasiへコンパイル
     clang++ <args...>           C++をwasm32-wasiへコンパイル
     wasi <file.wasm> [args...]  生成したwasmを実行
@@ -85,9 +85,10 @@ C:
 Java:
     java examples/java/Hello.java
     java-gui
-        GUIは同梱AWT/Swingデモ（java-gui）で確認できます。
-        examples/java/Gui.java は参考ソースです（shellのjavaコマンドは
-        headless実行のため、そのままではwindowは開きません）。
+    java-gui examples/java/Gui.java
+        Java GUIはWorker実行でoverlayへ表示されます。引数なしは
+        同梱AWT/Swingデモ、ファイル指定で任意のGUIプログラムを
+        起動できます。Ctrl+Cで強制終了できます。
 
 ELF:
     elf hello.elf
@@ -119,8 +120,8 @@ ELF:
 - パイプ（|）は未対応です。; と > >> は使えます。
 - clangはwasm32-wasiのみで、x86-64 ELFは生成できません。
   ELFは外部でビルドした既存バイナリの実行のみです。
-- java-guiは同梱AWT/Swingデモ起動用です。任意のJava GUI
-  プログラムをshellから直接GUI起動する経路は未対応です。
+- Java GUIの描画再現は最小範囲です（グラブ・セレクション・
+  カーソル・クリップボード・IMEは未転送）。
 - Python本体（Pyodide）はCDNから取得します。初回実行は
   時間がかかります。
 - cv2はimshow系シムのみで、画像処理関数は含まれません。
@@ -364,10 +365,8 @@ const JAVA_HELLO = `public class Hello {
 }
 `
 
-const JAVA_GUI = `// 参考ソース: AWT/Swing GUIの例。
-// shellの java コマンドはheadless実行のため、このファイル単体では
-// windowは開きません。GUI確認は java-gui コマンド（同梱デモ）を
-// 使ってください。
+const JAVA_GUI = `// AWT/Swing GUIの例。実行: java-gui examples/java/Gui.java
+// Worker実行でWayland overlayへ表示され、Ctrl+Cで強制終了できます。
 import java.awt.*;
 import javax.swing.*;
 

@@ -547,3 +547,58 @@ export function disableJavaCopyMode({ root, compositor, log }) {
   }
   log('java copy mode: off')
 }
+}
+
+/**
+ * Java GUI を Worker で起動する（本採用経路）。
+ * Worker 内 XWayland バックエンドが X プロトコルを MessagePort で
+ * main thread のシムへ中継するため、ページ実行と違い kill
+ * （Worker terminate）で強制終了できる。任意の .java ファイルを
+ * 共有 VFS 上のパスで指定できる（args）。
+ */
+export async function startJavaGuiWorker({ manager, compositor, log,
+  args, code, className, scriptUrl, cwd }) {
+  const { attachJavaDisplayPort } = await import(
+    '../display/java-xwayland-backend.js')
+  const t0 = performance.now()
+  const stamp = (label) =>
+    log(`java gui worker [${((performance.now() - t0) / 1000).toFixed(1)}s] ${label}`)
+  const lines = []
+  const channel = new MessageChannel()
+  const attached = attachJavaDisplayPort(channel.port1, compositor)
+  const state = {
+    lines, ready: false, exited: false, exitCode: null,
+    attached, handle: null,
+    kill: () => state.handle?.kill()
+  }
+  window.__javaGuiWorker = state
+  const onLine = (t) => {
+    const line = String(t).trimEnd()
+    if (!line) return
+    lines.push(line)
+    stamp(line)
+    if (line.includes('GUI READY')) state.ready = true
+  }
+  const handle = await manager.spawn({
+    runtime: 'java',
+    code, argv: args ?? [], cwd: cwd ?? '/home/user/workspace',
+    display: { port: channel.port2 },
+    options: {
+      javaScriptUrl: scriptUrl ??
+        new URL(BASE + 'openjdk21.js', location.href).href,
+      displayWidth: compositor.width,
+      displayHeight: compositor.height,
+      className
+    },
+    onStdout: onLine,
+    onStderr: (t) => onLine('[stderr] ' + String(t).trimEnd())
+  })
+  state.handle = handle
+  handle.exit.then(({ code }) => {
+    state.exited = true
+    state.exitCode = code
+    attached.close()
+    stamp('EXIT ' + code)
+  })
+  stamp('spawned pid=' + handle.pid)
+  return state

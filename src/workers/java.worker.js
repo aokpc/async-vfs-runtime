@@ -83,6 +83,12 @@ self.addEventListener('message', async (event) => {
       javaFS: msg.options?.javaFS,
       mounts: msg.options?.mounts,
       mmap: msg.options?.mmap,
+      // GUI 表示ポート（main thread の XWayland シムへの中継）
+      display: msg.displayPort != null ? {
+        port: msg.displayPort,
+        width: msg.options?.displayWidth,
+        height: msg.options?.displayHeight
+      } : null,
       onFsTrace: msg.options?.fsTrace
         ? (s) => stderr('[fstrace] ' + JSON.stringify(s)) : undefined,
       onTiming: (t) => stderr('[timings] ' + JSON.stringify(t))
@@ -97,11 +103,11 @@ self.addEventListener('message', async (event) => {
     }
     pumpStdin()
     let argv = msg.argv ?? []
-    if (msg.code != null && argv.length === 0) {
+    if (msg.code != null) {
       const className = msg.options?.className ?? 'Main'
       const path = `${cwd}/${className}.java`
       fsSync.writeFile(path, new TextEncoder().encode(msg.code))
-      argv = [path]
+      if (argv.length === 0) argv = [path]
     }
     code = await runtime.run(argv)
   } catch (e) {

@@ -1264,3 +1264,11 @@ AWT/Swing がコンポジタ surface として表示・クリック・
 copy/overlay はフォールバック。copy 方式の単一 Swing ウィンドウ
 キー不達（FocusProxy xid＋textarea フォーカス喪失）を修正し実測確認。
 XWayland 経由クリック→反映中央値約26ms（競合軽時、n=12）。
+
+## Java GUI Worker化（2026-12-17）
+
+Java GUI は Worker 内 XWayland バックエンド＋MessagePort 中継で
+main thread のシムへ接続する形になり、GUI でも Worker 実行
+（kill 可能）になった。詳細は docs/java-openjdk.md の
+「Java GUI Worker化」節。ページ実行（overlay/copy）は
+フォールバックとして残る。

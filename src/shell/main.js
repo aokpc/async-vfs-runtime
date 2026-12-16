@@ -169,7 +169,7 @@ const HELP = `組み込み: help pwd cd ls cat echo mkdir touch rm clear history
 実行:     node -e '<code>' / node <file.js>
           python -c '<code>' / python <file.py>（初回はCDNからPyodide取得）
           java <file.java> [args...] / java Hello.java
-          java-gui（同梱AWT/SwingをWayland overlayへ表示）
+          java-gui [<file.java>]（Worker実行でWayland overlayへ表示、Ctrl+Cで強制終了）
           clang <args...>（例: clang main.c -o main.wasm）
           wasi <file.wasm> [args...]
           elf <file.elf> [args...] / elf hello.elf / elf wayland-client.elf
@@ -202,6 +202,25 @@ function createDisplay(runtime) {
     const channel = createSabChannel({ arena })
     const attached = attachSabChannel(compositor, channel)
     return { attached, spec: { channel, buffers: [] } }
+  }
+  if (runtime === 'java') {
+    // Worker 内 XWayland バックエンドからの X プロトコル中継ポートを
+    // 既存シムへ接続する（GUI でも Worker 実行＝Ctrl+C で kill 可能）。
+    const channel = new MessageChannel()
+    const conn = xwaylandShim.connect((bytes) => {
+      const copy = new Uint8Array(bytes)
+      channel.port1.postMessage(copy, [copy.buffer])
+    })
+    channel.port1.onmessage = (event) => {
+      const data = event.data
+      if (data?.type === 'close') { conn.close?.(); return }
+      conn.receive(data instanceof Uint8Array ? data : new Uint8Array(data))
+    }
+    channel.port1.start()
+    return {
+      attached: { close() { conn.close?.(); channel.port1.close() } },
+      spec: { port: channel.port2 }
+    }
   }
   if (runtime === 'elf') {
     // ELF Worker 内の blink AF_UNIX endpoint を MessagePort で受け、
@@ -491,14 +510,34 @@ async function execCommand(argv, redirect) {
         }, redirect)
       }
       case 'java-gui': {
+        // Worker 実行（Ctrl+C で強制終了可能）。引数なしは同梱
+        // AWT/Swing デモ、<file.java> 指定で任意 GUI プログラム。
         showWayland()
-        const { startJavaGui } = await import('../demo/java-gui.js')
-        const started = await startJavaGui({
-          root: javaX11RootEl,
-          log: (text) => print(text),
-          xwayland: { compositor }
-        })
-        return started ? 0 : 1
+        let argv
+        if (args[0]) {
+          const path = resolve(args[0])
+          if (!await fs.exists(path)) {
+            throw new Error(`no such file: ${args[0]}`)
+          }
+          argv = [path, ...args.slice(1)]
+        } else {
+          const path = `${HOME}/AwtProbe.java`
+          if (!await fs.exists(path)) {
+            const bytes = await fetchAssetBytes(
+              new URL('../../assets/java/AwtProbe.java', import.meta.url).href,
+              'AwtProbe.java')
+            await fs.writeFile(path, bytes)
+          }
+          argv = [path, 'gui']
+        }
+        return await runSpec({
+          runtime: 'java', argv,
+          options: {
+            javaScriptUrl: ASSETS.javaScript,
+            displayWidth: compositor.width,
+            displayHeight: compositor.height
+          }
+        }, redirect)
       }
       case 'clang':
       case 'clang++': {
@@ -567,13 +606,15 @@ async function execLine(line) {
   }
 }
 
-inputEl.addEventListener('keydown', async (e) => {
+// Ctrl+C は canvas フォーカス時（GUI 操作中）でも効くよう document で受ける
+document.addEventListener('keydown', (e) => {
   if (e.key === 'c' && e.ctrlKey && running) {
     e.preventDefault()
     print('^C')
     running.kill()
-    return
   }
+})
+inputEl.addEventListener('keydown', async (e) => {
   if (e.key === 'ArrowUp') {
     e.preventDefault()
     if (historyIndex > 0) inputEl.value = history[--historyIndex]

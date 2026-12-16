@@ -365,3 +365,29 @@ PutImage で送る。入力はシムの X イベントを Queue* 呼び出しへ
 - 残制限: 描画再現は最小（グラブ・セレクション・カーソル・
   クリップボード・IME 未転送）、ページ main thread 実行と
   強制終了不可は従来通り。
+
+## Java GUI Worker化（2026-12-17）
+
+- Worker 内で XWayland バックエンドを動かし、生成した X プロトコル
+  バイト列を MessagePort で main thread の XWayland シムへ中継する
+  形にした。描画再現の OffscreenCanvas は Worker でも使えるため、
+  バックエンド本体はそのまま動く（`createXWaylandBackend` の
+  `{width, height, send}` トランスポート形態＋`onServerBytes`）。
+  main 側は `attachJavaDisplayPort(port, compositor, {shim})` で接続し、
+  入力イベントはシム→ポート→Worker 内 `module._X11WasmQueue*` へ
+  逆配送される。
+- 起動経路: ProcessManager `spawn({runtime:'java', display:{port}})`
+  → init の `displayPort` → java.worker → `loadJavaRuntime({display})`
+  が `x11WasmCreateBackend` を注入し `DISPLAY=:0` にする。
+  demo は `startJavaGuiWorker`（既定、`?java=page` で従来ページ実行）。
+- これで GUI でも Worker 実行になり、kill（Worker terminate）で
+  強制終了できる。kill 時はシム接続を閉じて surface を破棄する
+  （`XConnection.close()`）。任意の .java ファイルを共有 VFS 上の
+  パスで GUI 起動できる。
+- 実測（headless Chrome、`forks/openjdk/probe/qa-java-worker.mjs`）:
+  AWT Frame/Swing JFrame 表示（赤ピクセル一致）、実クリックで
+  JButton 発火、JTextField へ `hi`＋Enter、kill→exit 137＋
+  Java surface 消滅、再起動して再表示。全項目 pass。
+- 残制限: 描画再現は最小（グラブ・セレクション・カーソル・
+  クリップボード・IME 未転送）。ページ実行（overlay/copy）は
+  フォールバックとして残るが、そちらは強制終了不可のまま。
