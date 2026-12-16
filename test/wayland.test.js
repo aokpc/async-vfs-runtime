@@ -504,6 +504,22 @@ test('カーソル: set_cursor でクライアントカーソル合成、hide �
   assert.equal(compositor.cursor.surface, null)
 })
 
+test('カーソル: 右移動で旧位置の左端まで消去範囲に入る（残像回帰）', async () => {
+  // 既定カーソルの stroke は矩形左端の外へはみ出すため、消去
+  // （dirty）範囲が矩形ちょうどだと左端列が残像になった
+  // （2026-12-17、index.html オーバーレイで実測）。
+  const compositor = new Compositor({ width: 800, height: 600 })
+  compositor.ctx = stubCtx()
+  compositor.pointerMotion(100, 100)
+  await tick()
+  compositor.ctx.fills.length = 0
+  compositor.pointerMotion(103, 100)
+  await tick()
+  const erased = compositor.ctx.fills.some(
+    ([x, y, w, h]) => x <= 98 && y <= 98 && x + w >= 112 && y + h >= 118)
+  assert.ok(erased, `fills=${JSON.stringify(compositor.ctx.fills)}`)
+})
+
 test('keymap: xkb 文字列が共有バッファ経由で届く', async () => {
   const { client } = await setupWindow()
   assert.ok(client.keymap != null)
