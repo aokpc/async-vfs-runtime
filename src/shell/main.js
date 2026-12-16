@@ -4,15 +4,97 @@
 // （xterm等は使わず、pre＋入力行のみ）。
 import { AsyncFsClient } from '../vfs/clients.js'
 import { ProcessManager } from '../process/manager.js'
+import { Compositor } from '../display/compositor.js'
+import { WaylandClient, loopbackEndpoint } from '../display/client.js'
+import {
+  createSabChannel, createDisplayArena, attachSabChannel
+} from '../display/transport.js'
 
 const termEl = document.getElementById('term')
 const inputEl = document.getElementById('input')
 const promptEl = document.getElementById('prompt')
+const waylandOverlayEl = document.getElementById('wayland-overlay')
+const waylandCanvasEl = document.getElementById('wayland-canvas')
+const waylandToggleEl = document.getElementById('wayland-toggle')
+const waylandCloseEl = document.getElementById('wayland-close')
+const javaX11RootEl = document.getElementById('java-x11-root')
 
 const HOME = '/home/user/workspace'
 let cwd = HOME
 let fs = null
 let manager = null
+let daemonWorker = null
+let clangWasmBytes = null
+let clangSysrootPromise = null
+const compositor = new Compositor({
+  width: waylandCanvasEl.width, height: waylandCanvasEl.height
+})
+compositor.setRenderingEnabled(false)
+compositor.attachCanvas(waylandCanvasEl)
+const seenMappedSurfaces = new Set()
+
+const ASSETS = {
+  javaScript: new URL('../../assets/java/openjdk21-wasm/openjdk21.js', import.meta.url).href,
+  javaHello: new URL('../../assets/java/Hello.java', import.meta.url).href,
+  clangWasm: new URL('../../assets/clang/llvm.core.wasm', import.meta.url).href,
+  clangSysroot: new URL('../../assets/clang/llvm-resources.tar', import.meta.url).href,
+  elfModule: new URL('../../assets/elf/dist/index.mjs', import.meta.url).href,
+  elfHello: new URL('../../assets/elf/hello.elf', import.meta.url).href,
+  elfFsTest: new URL('../../assets/elf/fs-test.elf', import.meta.url).href
+}
+
+function waylandVisible() {
+  return waylandOverlayEl.style.display !== 'none'
+}
+function showWayland({ focus = true } = {}) {
+  waylandOverlayEl.style.display = 'block'
+  waylandToggleEl.setAttribute('aria-expanded', 'true')
+  compositor.setRenderingEnabled(true)
+  compositor.present()
+  if (focus) waylandCanvasEl.focus()
+}
+function hideWayland({ focus = true } = {}) {
+  waylandOverlayEl.style.display = 'none'
+  waylandToggleEl.setAttribute('aria-expanded', 'false')
+  compositor.setRenderingEnabled(false)
+  if (focus && !inputEl.disabled) inputEl.focus()
+}
+function toggleWayland() {
+  if (waylandVisible()) hideWayland()
+  else showWayland()
+}
+waylandToggleEl.addEventListener('click', toggleWayland)
+waylandCloseEl.addEventListener('click', () => hideWayland())
+compositor.onSurfaceMapped = () => showWayland({ focus: false })
+// XWayland/Java等の内部surfaceはonSurfaceMappedを通らないため、
+// mapped surfaceの新規出現も監視する。手動で閉じた後に既存windowの
+// commitだけでは再表示せず、新規window（または再map）で再表示する。
+setInterval(() => {
+  let hasNewWindow = false
+  const mapped = new Set()
+  for (const surface of compositor.surfaces) {
+    if (!surface.mapped || surface.destroyed) continue
+    mapped.add(surface)
+    if (!seenMappedSurfaces.has(surface)) hasNewWindow = true
+  }
+  seenMappedSurfaces.clear()
+  for (const surface of mapped) seenMappedSurfaces.add(surface)
+  if (hasNewWindow) showWayland({ focus: false })
+}, 100)
+window.__waylandShell = {
+  compositor,
+  overlay: waylandOverlayEl,
+  canvas: waylandCanvasEl,
+  show: showWayland,
+  hide: hideWayland,
+  toggle: toggleWayland,
+  visible: waylandVisible,
+  surfaces: () => compositor.surfaces.map((surface) => ({
+    title: surface.title, x: surface.x, y: surface.y,
+    width: surface.width, height: surface.height,
+    mapped: surface.mapped, role: surface.role
+  }))
+}
 let running = null // 実行中プロセスハンドル
 const history = []
 let historyIndex = -1
@@ -81,33 +163,159 @@ function tokenize(line) {
 const HELP = `組み込み: help pwd cd ls cat echo mkdir touch rm clear history
 実行:     node -e '<code>' / node <file.js>
           python -c '<code>' / python <file.py>（初回はCDNからPyodide取得）
+          java <file.java> [args...] / java Hello.java
+          java-gui（同梱AWT/SwingをWayland overlayへ表示）
+          clang <args...>（例: clang main.c -o main.wasm）
+          wasi <file.wasm> [args...]
+          elf <file.elf> [args...] / elf hello.elf
+表示:     wayland（canvas overlay表示切替）/ wayland-demo
+          Python cv2/tk/PySide6・C/WASI・Java GUIのwindowで自動表示
 構文:     ; で複数コマンド、> >> で出力リダイレクト、Ctrl+C で中断
 ファイルはOPFS（不可時はIndexedDB）へ永続化されます。`
 
-async function runProcess(runtime, code, filename, argv, redirect) {
-  let captured = ''
-  const onStdout = (t) => {
-    if (redirect) captured += t
-    else printRaw(t)
-  }
-  const handle = await manager.spawn({
-    runtime, code, filename, argv, cwd,
-    onStdout,
-    onStderr: (t) => printRaw(t)
-  })
-  running = handle
-  const { code: exitCode } = await handle.exit
-  running = null
-  if (redirect) {
-    const path = resolve(redirect.file)
-    if (redirect.append && await fs.exists(path)) {
-      const prev = new TextDecoder().decode(await fs.readFile(path))
-      await fs.writeFile(path, new TextEncoder().encode(prev + captured))
-    } else {
-      await fs.writeFile(path, new TextEncoder().encode(captured))
+function createDisplay(runtime) {
+  if (runtime === 'python') {
+    const poolSab = new SharedArrayBuffer(16 * 1024 * 1024)
+    const channel = createSabChannel({
+      buffers: [{ handle: 1, sab: poolSab }]
+    })
+    const attached = attachSabChannel(compositor, channel)
+    return {
+      attached,
+      spec: {
+        channel,
+        buffers: channel.buffers,
+        workerDisplay: {
+          c2s: channel.c2s, s2c: channel.s2c, poolSab, poolHandle: 1
+        }
+      }
     }
   }
-  return exitCode
+  if (runtime === 'wasi') {
+    const arena = createDisplayArena(16 * 1024 * 1024)
+    const channel = createSabChannel({ arena })
+    const attached = attachSabChannel(compositor, channel)
+    return { attached, spec: { channel, buffers: [] } }
+  }
+  return null
+}
+
+async function runSpec(spec, redirect) {
+  let captured = ''
+  const onStdout = (t) => {
+    const text = typeof t === 'string' ? t : new TextDecoder().decode(t)
+    if (redirect) captured += text
+    else printRaw(text)
+  }
+  const display = createDisplay(spec.runtime)
+  try {
+    const handle = await manager.spawn({
+      ...spec,
+      cwd,
+      stdinPipe: true,
+      env: {
+        ...(spec.env ?? {}),
+        ...(display ? { WAYLAND_DISPLAY: 'wayland-0' } : {})
+      },
+      ...(display ? { display: display.spec } : {}),
+      onStdout,
+      onStderr: (t) => printRaw(
+        typeof t === 'string' ? t : new TextDecoder().decode(t))
+    })
+    running = handle
+    const { code: exitCode } = await handle.exit
+    running = null
+    if (redirect) {
+      const path = resolve(redirect.file)
+      if (redirect.append && await fs.exists(path)) {
+        const prev = new TextDecoder().decode(await fs.readFile(path))
+        await fs.writeFile(path, new TextEncoder().encode(prev + captured))
+      } else {
+        await fs.writeFile(path, new TextEncoder().encode(captured))
+      }
+    }
+    return exitCode
+  } finally {
+    running = null
+    display?.attached.close()
+  }
+}
+
+async function runProcess(runtime, code, filename, argv, redirect) {
+  return runSpec({ runtime, code, filename, argv }, redirect)
+}
+
+async function fetchAssetBytes(url, label) {
+  print(`${label}を取得中...`)
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`${label} fetch failed: ${res.status}`)
+  const bytes = new Uint8Array(await res.arrayBuffer())
+  print(`${label}: ${bytes.length} bytes`)
+  return bytes
+}
+
+async function ensureClang() {
+  clangWasmBytes ??= await fetchAssetBytes(ASSETS.clangWasm, 'clang wasm')
+  clangSysrootPromise ??= (async () => {
+    const tarBytes = await fetchAssetBytes(
+      ASSETS.clangSysroot, 'clang sysroot')
+    await new Promise((resolvePromise, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error('clang sysroot mount timeout')), 120000)
+      const onMessage = (e) => {
+        if (e.data.type === 'mounted' && e.data.path === '/usr') {
+          clearTimeout(timer)
+          daemonWorker.removeEventListener('message', onMessage)
+          resolvePromise()
+        } else if (e.data.type === 'daemon-error' &&
+            e.data.for === 'mount-overlay') {
+          clearTimeout(timer)
+          daemonWorker.removeEventListener('message', onMessage)
+          reject(new Error(e.data.message))
+        }
+      }
+      daemonWorker.addEventListener('message', onMessage)
+      daemonWorker.postMessage({
+        type: 'mount-overlay', path: '/usr',
+        tarBytes: tarBytes.buffer,
+        upperDbName: 'async-vfs-sysroot-upper'
+      }, [tarBytes.buffer])
+    })
+    print('clang sysroot mounted at /usr')
+  })()
+  await clangSysrootPromise
+  return clangWasmBytes
+}
+
+async function readCommandFile(arg, bundled = {}) {
+  const path = resolve(arg)
+  if (await fs.exists(path)) return fs.readFile(path)
+  const name = arg.split('/').pop()
+  if (bundled[name]) return fetchAssetBytes(bundled[name], name)
+  throw new Error(`no such file: ${arg}`)
+}
+
+async function runWaylandDemo() {
+  const client = new WaylandClient(loopbackEndpoint(compositor))
+  const width = 320
+  const height = 200
+  const win = await client.createToplevel({
+    width, height, title: 'shell wayland demo', appId: 'avfs.shell.demo'
+  })
+  const pixels = new Uint8ClampedArray(width * height * 4)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const p = (y * width + x) * 4
+      pixels[p] = Math.round(x / width * 255)
+      pixels[p + 1] = Math.round(y / height * 255)
+      pixels[p + 2] = 128
+      pixels[p + 3] = 255
+    }
+  }
+  win.draw(pixels)
+  showWayland()
+  print('wayland demo window opened')
+  return 0
 }
 
 async function execCommand(argv, redirect) {
@@ -198,6 +406,81 @@ async function execCommand(argv, redirect) {
         print(`${cmd}: 対話モードは未対応。${flag} '<code>' かファイルを指定`)
         return 1
       }
+      case 'wayland':
+        toggleWayland()
+        return 0
+      case 'wayland-demo':
+        return await runWaylandDemo()
+      case 'java': {
+        if (!args[0]) {
+          print('java: <file.java> [args...] を指定')
+          return 1
+        }
+        let argv
+        if (args[0].endsWith('.java')) {
+          const path = resolve(args[0])
+          if (!await fs.exists(path)) {
+            if (args[0].split('/').pop() !== 'Hello.java') {
+              throw new Error(`no such file: ${args[0]}`)
+            }
+            const bytes = await fetchAssetBytes(ASSETS.javaHello, 'Hello.java')
+            await fs.writeFile(path, bytes)
+          }
+          argv = [path, ...args.slice(1)]
+        } else {
+          argv = args
+        }
+        return await runSpec({
+          runtime: 'java', argv,
+          options: { javaScriptUrl: ASSETS.javaScript }
+        }, redirect)
+      }
+      case 'java-gui': {
+        showWayland()
+        const { startJavaGui } = await import('../demo/java-gui.js')
+        const started = await startJavaGui({
+          root: javaX11RootEl,
+          log: (text) => print(text),
+          xwayland: { compositor }
+        })
+        return started ? 0 : 1
+      }
+      case 'clang':
+      case 'clang++': {
+        const wasmBytes = await ensureClang()
+        return await runSpec({
+          runtime: 'clang',
+          wasmBytes,
+          argv: [cmd, ...args],
+          options: { mode: 'compile' }
+        }, redirect)
+      }
+      case 'wasi': {
+        if (!args[0]) {
+          print('wasi: <file.wasm> [args...] を指定')
+          return 1
+        }
+        const wasmBytes = await readCommandFile(args[0])
+        return await runSpec({
+          runtime: 'wasi', wasmBytes,
+          argv: [args[0].split('/').pop(), ...args.slice(1)]
+        }, redirect)
+      }
+      case 'elf': {
+        if (!args[0]) {
+          print('elf: <file.elf> [args...] を指定')
+          return 1
+        }
+        const elfBytes = await readCommandFile(args[0], {
+          'hello.elf': ASSETS.elfHello,
+          'fs-test.elf': ASSETS.elfFsTest
+        })
+        return await runSpec({
+          runtime: 'elf', elfBytes,
+          argv: [args[0].split('/').pop(), ...args.slice(1)],
+          options: { elfModuleUrl: ASSETS.elfModule }
+        }, redirect)
+      }
       default:
         print(`${cmd}: command not found（help 参照）`)
         return 127
@@ -271,7 +554,10 @@ inputEl.addEventListener('keydown', async (e) => {
     inputEl.focus()
   }
 })
-document.body.addEventListener('click', () => inputEl.focus())
+document.body.addEventListener('click', (e) => {
+  if (!waylandOverlayEl.contains(e.target) &&
+      e.target !== waylandToggleEl) inputEl.focus()
+})
 
 async function boot() {
   print('async-vfs-runtime shell')
@@ -281,7 +567,7 @@ async function boot() {
     print('（Service WorkerによるCOOP/COEP付与後、自動で再読み込みされます）')
     return
   }
-  const daemonWorker = new Worker(
+  daemonWorker = new Worker(
     new URL('../workers/vfs-daemon.worker.js', import.meta.url),
     { type: 'module' })
   const ready = await new Promise((resolve) => {
@@ -300,7 +586,8 @@ async function boot() {
       wasi: new URL('../workers/wasi.worker.js', import.meta.url),
       python: new URL('../workers/python.worker.js', import.meta.url),
       elf: new URL('../workers/elf.worker.js', import.meta.url),
-      clang: new URL('../workers/clang.worker.js', import.meta.url)
+      clang: new URL('../workers/clang.worker.js', import.meta.url),
+      java: new URL('../workers/java.worker.js', import.meta.url)
     }
   })
   print(`VFS daemon ready (backend: ${ready.backend ?? 'unknown'})`)

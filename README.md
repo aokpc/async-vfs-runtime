@@ -11,11 +11,22 @@ staticode（browser-ide）への統合ステップは
 最小shellを https://aokpc.github.io/async-vfs-runtime/ で公開している
 （`index.html`＋`src/shell/main.js`、旧デモは `demo.html`）。
 組み込み（ls/cat/echo/cd等）と `node -e` / `node <file.js>` /
-`python -c` / `python <file.py>` が実行でき、ファイルはOPFS
-（不可時はIndexedDB）へ永続化される。GitHub PagesはCOOP/COEPヘッダを
-設定できないため、`coi-serviceworker.js`（code-static方式）が
-Service Workerでヘッダを後付けしてcross-origin isolationを成立させる。
-Java/clang/ELFの巨大資産は含まない（PythonはCDNからPyodideを取得）。
+`python -c` / `python <file.py>`、`java <file.java>` / `java Hello.java` /
+`java-gui`、`clang main.c -o main.wasm` / `wasi main.wasm`、
+`elf <file.elf>` / `elf hello.elf` が実行でき、ファイルはOPFS
+（不可時はIndexedDB）へ永続化される。PythonはCDNからPyodideを取得し、
+Java/clang/ELF資産は `assets/` に同梱する（合計約179MB、単一ファイルは
+100MB未満）。GitHub PagesはCOOP/COEPヘッダを設定できないため、
+`coi-serviceworker.js`（code-static方式）がService Workerでヘッダを
+後付けしてcross-origin isolationを成立させる。
+
+shell画面にはWaylandコンポジタcanvasのオーバーレイがあり、右上の
+「Wayland」ボタン、`wayland` コマンド、オーバーレイの閉じるボタンで
+CSS `display` により表示切替できる。Python cv2/tk/PySide6、C/WASI、
+Java GUI（XWayland経由）等が新規windowを開くと自動表示し、手動で
+閉じた後は既存windowのcommitだけでは再表示せず、新規windowで再表示
+する。非表示中はcanvas描画を止めるが、commit受付・バッファrelease・
+frame callbackは進める。`wayland-demo` で確認用windowを開ける。
 
 ## 構成
 
@@ -96,6 +107,8 @@ src/process/   manager（pool・spawn・pipeline・jobs）
 src/runtimes/  node / wasi / python / elf / clang / java アダプタ
 src/workers/   デーモン＋各ゲスト Worker の入口
 src/demo/      デモ・検証ページ
+src/shell/     GitHub Pages用最小shell＋Wayland overlay
+assets/        Java / clang / ELF 同梱資産
 forks/         blink / clang / openjdk（改造・資産・プローブ）
 test/          node --test
 docs/          設計書・アダプタ調査メモ

@@ -696,6 +696,8 @@ export class ProcessManager {
       terminalSize: spec.terminalSize ?? null,
       displayChannel: spec.display?.channel ?? null,
       displayBuffers: spec.display?.buffers ?? null,
+      // Python Worker は SAB リングと pool SAB を msg.display で受ける
+      display: spec.display?.workerDisplay ?? null,
       options: spec.options ?? {}
     }, [channel.port1])
     if (spec.stdinData != null) {

@@ -6,7 +6,8 @@
 // 使い方:
 //   node scripts/verify-browser.mjs [--run=python,clang,elf]
 //     [--pyodide=cdn|local] [--clang=cdn|local] [--timeout=600000]
-// local は同一バージョン資産のローカル置換（/__assets__/ 配下で配信）。
+// clang/ELFは既定でリポジトリ同梱assets/を使う。local は
+// 同一バージョン資産のローカル置換（/__assets__/ 配下で配信）。
 // 終了コード: 全 PASS で 0、FAIL ありで 1、実行不能で 2。
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
@@ -28,23 +29,17 @@ const args = Object.fromEntries(process.argv.slice(2).map((a) => {
 const run = args.run ?? 'python,clang,elf'
 const timeoutMs = Number(args.timeout ?? 600_000)
 
-// ELF 共有FS検証用バイナリを静的リンクで用意する
-const fsTestElf = join(tmpDir, 'fs-test.elf')
-try {
-  execFileSync('gcc', ['-static', '-O2', '-o', fsTestElf,
-    join(projectRoot, 'scripts/verify-assets/fs-test.c')], { stdio: 'pipe' })
-} catch (e) {
-  console.error(`fs-test.elf のビルド失敗: ${e.stderr ?? e}`)
-}
+// ELF 共有FS検証用バイナリは assets/elf/fs-test.elf を同梱する
+const fsTestElf = join(projectRoot, 'assets/elf/fs-test.elf')
 
 const assetRoutes = [
   ['/__assets__/elf/hello.elf',
-    join(home, 'workspace/browser-ide-qa-assets/hello.elf')],
+    join(projectRoot, 'assets/elf/hello.elf')],
   ['/__assets__/elf/fs-test.elf', fsTestElf],
   ['/__assets__/clang/llvm.core.wasm',
-    join(home, 'workspace/clang-wasm-min/node_modules/@yowasp/clang/gen/llvm.core.wasm')],
+    join(projectRoot, 'assets/clang/llvm.core.wasm')],
   ['/__assets__/clang/llvm-resources.tar',
-    join(home, 'workspace/clang-wasm-min/node_modules/@yowasp/clang/gen/llvm-resources.tar')]
+    join(projectRoot, 'assets/clang/llvm-resources.tar')]
 ]
 const pyodideDir = join(home, 'workspace/browser-ide-qa-assets/pyodide')
 
@@ -80,7 +75,7 @@ const port = server.address().port
 const query = new URLSearchParams({ verify: run })
 if (args.pyodide) query.set('pyodide', args.pyodide)
 if (args.clang) query.set('clang', args.clang)
-const url = `http://127.0.0.1:${port}/?${query}`
+const url = `http://127.0.0.1:${port}/demo.html?${query}`
 console.error(`serving ${url}`)
 
 let browser

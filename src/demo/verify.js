@@ -1,12 +1,15 @@
 // ブラウザ実測検証: Python (warm pool) / clang (74MB 資産) / ELF。
 // index.html のボタン、または ?verify=python,clang,elf で自動実行する。
 // 結果は window.__verifyResults に置き、完了で window.__verifyDone=true。
-// 資産取得先はクエリで切替: pyodide=cdn|local, clang=cdn|local, elf=cdn
-// local は scripts/verify-browser.mjs が配信する /__assets__/ 配下
-// （同一バージョンのローカル置換）。
+// 資産取得先はクエリで切替: pyodide=cdn|local, clang=assets|cdn|local,
+// elf=assets|cdn。既定はリポジトリ同梱の assets/ 配下。local は
+// scripts/verify-browser.mjs が配信する /__assets__/ 配下。
 const CLANG_VERSION = '22.0.0-git20695-13'
 const CLANG_CDN = `https://cdn.jsdelivr.net/npm/@yowasp/clang@${CLANG_VERSION}/gen`
 const ELF_MODULE_CDN = 'https://cdn.jsdelivr.net/npm/@specy/x86@7.0.0/dist/index.mjs'
+const ELF_MODULE_ASSET = new URL('../../assets/elf/dist/index.mjs', import.meta.url).href
+const CLANG_ASSET_BASE = new URL('../../assets/clang/', import.meta.url).href
+const ELF_ASSET_BASE = new URL('../../assets/elf/', import.meta.url).href
 
 const now = () => performance.now()
 const ms = (t0) => Math.round(now() - t0)
@@ -154,8 +157,10 @@ function parseTar(bytes) {
 
 async function verifyClang({ fs, manager, params, record, daemonWorker }) {
   const local = params.get('clang') === 'local'
-  const base = local ? `${location.origin}/__assets__/clang` : CLANG_CDN
-  const source = local ? 'local-substitute' : 'real-cdn'
+  const cdn = params.get('clang') === 'cdn'
+  const base = local ? `${location.origin}/__assets__/clang`
+    : cdn ? CLANG_CDN : CLANG_ASSET_BASE.replace(/\/$/, '')
+  const source = local ? 'local-substitute' : cdn ? 'real-cdn' : 'bundled-assets'
   const cwd = '/home/user/workspace'
 
   let t0 = now()
@@ -308,7 +313,8 @@ async function verifyClang({ fs, manager, params, record, daemonWorker }) {
 // ---------- ELF ----------
 async function verifyElf({ fs, manager, params, record }) {
   const cwd = '/home/user/workspace'
-  const options = { elfModuleUrl: ELF_MODULE_CDN }
+  const cdn = params.get('elf') === 'cdn'
+  const options = { elfModuleUrl: cdn ? ELF_MODULE_CDN : ELF_MODULE_ASSET }
   for (const dir of ['/project']) {
     try { await fs.mkdir(dir) } catch (e) { if (e.code !== 'EEXIST') throw e }
   }
@@ -319,14 +325,14 @@ async function verifyElf({ fs, manager, params, record }) {
 
   for (const name of ['hello.elf', 'fs-test.elf']) {
     let t0 = now()
-    const res = await fetch(`${location.origin}/__assets__/elf/${name}`)
+    const res = await fetch(`${ELF_ASSET_BASE}${name}`)
     const elfBytes = new Uint8Array(await res.arrayBuffer())
     const fetchMs = ms(t0)
     const run = await spawnAndWait(manager, {
       runtime: 'elf', cwd, elfBytes, argv: [name], options
     })
     const detail = {
-      source: 'local-asset+real-cdn-module', fetchMs, bytes: elfBytes.length,
+      source: cdn ? 'bundled-elf+real-cdn-module' : 'bundled-assets', fetchMs, bytes: elfBytes.length,
       ms: run.totalMs, code: run.code,
       stdout: run.stdout.trim().slice(0, 1000),
       stderr: run.stderr.trim().slice(0, 500)

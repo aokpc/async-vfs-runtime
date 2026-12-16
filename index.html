@@ -14,10 +14,39 @@
   #prompt { color: #7ee787; white-space: pre; }
   #input { flex: 1; background: transparent; border: none; outline: none;
     color: #ddd; font: inherit; }
+  #wayland-toggle { position: fixed; top: .75rem; right: .75rem; z-index: 40;
+    background: #222; color: #ddd; border: 1px solid #555;
+    border-radius: .375rem; padding: .4rem .7rem; font: inherit;
+    cursor: pointer; }
+  #wayland-overlay { position: fixed; top: 3.25rem; right: .75rem; z-index: 30;
+    width: min(800px, calc(100vw - 1.5rem));
+    max-height: calc(100vh - 4rem); background: #202830;
+    border: 1px solid #666; border-radius: .5rem; overflow: hidden;
+    box-shadow: 0 .75rem 2rem rgb(0 0 0 / 55%); }
+  #wayland-overlay-header { display: flex; align-items: center;
+    justify-content: space-between; height: 2rem; padding: 0 .5rem 0 .75rem;
+    background: #161c24; color: #ddd; }
+  #wayland-close { background: transparent; color: #ddd; border: none;
+    font: inherit; font-size: 1.1rem; cursor: pointer; padding: .1rem .45rem; }
+  #wayland-canvas { display: block; width: 100%; height: auto;
+    aspect-ratio: 800 / 450; max-height: calc(100vh - 6rem);
+    background: #202830; outline: none; }
+  #java-x11-root { position: absolute; inset: 2rem 0 0; overflow: hidden;
+    pointer-events: none; }
 </style>
 <script src="./coi-serviceworker.js"></script>
 </head>
 <body>
+<button id="wayland-toggle" type="button" aria-controls="wayland-overlay"
+  aria-expanded="false">Wayland</button>
+<section id="wayland-overlay" style="display: none" aria-label="Wayland canvas">
+  <div id="wayland-overlay-header">
+    <span>Wayland</span>
+    <button id="wayland-close" type="button" aria-label="Wayland canvasを閉じる">×</button>
+  </div>
+  <canvas id="wayland-canvas" width="800" height="450" tabindex="0"></canvas>
+  <div id="java-x11-root"></div>
+</section>
 <pre id="term"></pre>
 <div id="line"><span id="prompt">avfs:~$ </span><input id="input" disabled
   autocomplete="off" autocapitalize="off" spellcheck="false"></div>

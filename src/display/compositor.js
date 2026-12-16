@@ -237,6 +237,8 @@ export class Compositor {
     this.ctx = null
     this.canvas = null
     this.onRender = null
+    this.onSurfaceMapped = null
+    this.renderingEnabled = true
     this.pointerFocus = null
     this.keyboardFocus = null
     this.pointerX = 0
@@ -795,9 +797,35 @@ export class Compositor {
     this._addDirty(surface.frameRect())
   }
 
+  /**
+   * canvas への描画だけを切り替える。無効中も commit の受付、
+   * SAB バッファのスナップショット同期・release、frame callback は
+   * 進めるため、クライアントの描画ループは固まらない。再有効化時は
+   * 全面再描画する。
+   */
+  setRenderingEnabled(enabled) {
+    const next = Boolean(enabled)
+    if (this.renderingEnabled === next) return
+    this.renderingEnabled = next
+    if (next) {
+      this._fullRender = true
+      this.requestPresent()
+    } else {
+      this.pointerLeave?.()
+      if (this.keyboardFocus != null) {
+        const surface = this.keyboardFocus
+        const serial = this.nextSerial()
+        surface.client?.sendKeyboardLeave(surface, serial)
+        surface.inputHandler?.keyboardLeave?.()
+        this.keyboardFocus = null
+      }
+      this.drag = null
+    }
+  }
+
   /** 合成して frame callback を発火する。 */
   present() {
-    this.render()
+    if (this.renderingEnabled) this.render()
     // SAB バッファは描画済みスナップショットを保持して release する。
     // 単一バッファのクライアントも次の描画へ進める。再描画（露出等）は
     // スナップショットから行うため、release 後の書き換えは見えない。
@@ -831,7 +859,7 @@ export class Compositor {
 
   /** frame callback を発火せず再描画だけする（カーソル移動等）。 */
   requestRender() {
-    if (!this.autoPresent || this._renderQueued) return
+    if (!this.renderingEnabled || !this.autoPresent || this._renderQueued) return
     this._renderQueued = true
     queueMicrotask(() => {
       this._renderQueued = false
@@ -862,7 +890,7 @@ export class Compositor {
   }
 
   render(ctx = this.ctx) {
-    if (ctx == null) return
+    if (!this.renderingEnabled || ctx == null) return
     const full = this._fullRender || ctx !== this.ctx
     let dirty
     if (full) {
@@ -1288,8 +1316,10 @@ export class Compositor {
   _surfaceMappedChanged(surface) {
     surface._frameDirty = true
     this._addDirty(surface.frameRect())
-    if (surface.mapped) this._sendSurfaceEnter(surface)
-    else this._sendSurfaceLeave(surface)
+    if (surface.mapped) {
+      this._sendSurfaceEnter(surface)
+      this.onSurfaceMapped?.(surface)
+    } else this._sendSurfaceLeave(surface)
   }
 
   // --- 入力配送（canvas / テストから呼ばれる） ---

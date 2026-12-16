@@ -7,7 +7,7 @@
 //  (b) copy: window canvas を定期的にコンポジタ内部 surface へコピーし、
 //      コンポジタ入力を合成イベントで window canvas へ逆配送する。
 //      root は不可視化する（レイアウトは維持）。
-const BASE = 'forks/openjdk/emscripten-forge/assets/openjdk21/share/openjdk21-wasm/'
+const BASE = new URL('../../assets/java/openjdk21-wasm/', import.meta.url).href
 let running = false
 let scriptPromise = null
 
@@ -90,7 +90,7 @@ export async function startJavaGui({ root, log, args, files, env, xwayland }) {
     await prefetch
     state.timings.prefetchMs = Math.round(performance.now() - t0)
     const fileMap = files ??
-      { '/app/AwtProbe.java': 'forks/openjdk/probe/AwtProbe.java' }
+      { '/app/AwtProbe.java': new URL('../../assets/java/AwtProbe.java', import.meta.url).href }
     let moduleArg
     // XWayland シム転送バックエンド（本採用経路）。
     // Module.x11WasmCreateBackend が差し替え点で、DOM canvas の
