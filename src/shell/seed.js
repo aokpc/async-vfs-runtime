@@ -69,6 +69,10 @@ Python:
         tkinterシムのCanvas/Button/Entry。OKボタンで終了します。
     python examples/python/pyside6_gui.py
         PySide6シムのQWidget/QPushButton。Quitボタンで終了します。
+    python examples/python/threading_demo.py
+        threadingシム（JSPI協調実行）のデモ。複数スレッドの
+        インターリーブ、Lock、Event/Condition、
+        ThreadPoolExecutor、time.sleepの協調切り替えを確認します。
 
 C:
     clang examples/c/main.c -o main.wasm
@@ -237,6 +241,99 @@ print("pyside6-ready", flush=True)
 sys.exit(app.exec())
 `
 
+const PYTHON_THREADING = `# Python threading シム（JSPI協調実行）のデモ。
+# 1スレッド=1 promising stackで、sleepやLock等の待機点で
+# 他スレッドへ切り替わる（プリエンプションは無い）。
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+print("=== 1. 複数スレッドのインターリーブ ===")
+
+
+def worker(name, count):
+    for i in range(count):
+        print(name, i, flush=True)
+        time.sleep(0.05)
+
+
+threads = [threading.Thread(target=worker, args=(name, 4))
+           for name in ("A", "B")]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join()
+print("interleave done")
+
+print("=== 2. Lockで共有カウンタを守る ===")
+counter = 0
+lock = threading.Lock()
+
+
+def increment(n):
+    global counter
+    for _ in range(n):
+        with lock:
+            counter += 1
+        time.sleep(0)  # 協調的に他スレッドへ譲る
+
+
+threads = [threading.Thread(target=increment, args=(100,))
+           for _ in range(2)]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join()
+print("counter:", counter)  # 200 になる
+
+print("=== 3. Event / Condition（生産者・消費者） ===")
+ready = threading.Event()
+items = []
+cond = threading.Condition()
+
+
+def producer():
+    for i in range(3):
+        time.sleep(0.05)
+        with cond:
+            items.append(i)
+            cond.notify()
+    ready.set()
+
+
+def consumer():
+    got = []
+    while len(got) < 3:
+        with cond:
+            while not items:
+                cond.wait()
+            got.append(items.pop(0))
+    print("consumed:", got)
+
+
+p = threading.Thread(target=producer)
+c = threading.Thread(target=consumer)
+c.start()
+p.start()
+p.join()
+c.join()
+print("event set:", ready.is_set())
+
+print("=== 4. ThreadPoolExecutor ===")
+
+
+def square(n):
+    time.sleep(0.02)
+    return n * n
+
+
+with ThreadPoolExecutor(max_workers=3) as pool:
+    results = list(pool.map(square, range(1, 6)))
+print("squares:", results, "sum:", sum(results))
+
+print("threading-demo done")
+`
+
 const C_MAIN = `/* clang -> wasi 実行の確認用。
    clang examples/c/main.c -o main.wasm
    wasi main.wasm
@@ -316,6 +413,7 @@ export const SEED_FILES = [
   ['examples/python/cv2_imshow.py', PYTHON_CV2],
   ['examples/python/tkinter_gui.py', PYTHON_TKINTER],
   ['examples/python/pyside6_gui.py', PYTHON_PYSIDE6],
+  ['examples/python/threading_demo.py', PYTHON_THREADING],
   ['examples/c/main.c', C_MAIN],
   ['examples/java/Hello.java', JAVA_HELLO],
   ['examples/java/Gui.java', JAVA_GUI],
