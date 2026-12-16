@@ -9,6 +9,7 @@ import { WaylandClient, loopbackEndpoint } from '../display/client.js'
 import {
   createSabChannel, createDisplayArena, attachSabChannel
 } from '../display/transport.js'
+import { seedInitialFs } from './seed.js'
 
 const termEl = document.getElementById('term')
 const inputEl = document.getElementById('input')
@@ -171,6 +172,7 @@ const HELP = `組み込み: help pwd cd ls cat echo mkdir touch rm clear history
 表示:     wayland（canvas overlay表示切替）/ wayland-demo
           Python cv2/tk/PySide6・C/WASI・Java GUIのwindowで自動表示
 構文:     ; で複数コマンド、> >> で出力リダイレクト、Ctrl+C で中断
+使い方:   cat README.md / テスト用スクリプトは examples/ 配下
 ファイルはOPFS（不可時はIndexedDB）へ永続化されます。`
 
 function createDisplay(runtime) {
@@ -591,7 +593,12 @@ async function boot() {
     }
   })
   print(`VFS daemon ready (backend: ${ready.backend ?? 'unknown'})`)
-  print('help でコマンド一覧。例: node -e "console.log(1+2)"')
+  const seeded = await seedInitialFs(fs, HOME)
+  if (seeded.length) {
+    print(`初期ファイルを配置しました（${seeded.length}件）: ` +
+      'README.md と examples/ 配下')
+  }
+  print('help でコマンド一覧。使い方: cat README.md')
   updatePrompt()
   inputEl.disabled = false
   inputEl.focus()
