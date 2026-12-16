@@ -37,6 +37,8 @@ const README = `# async-vfs-runtime shell 使い方
     elf <file.elf> [args...]    Linux x86-64 ELFを実行
     elf hello.elf               同梱サンプルELF
     elf fs-test.elf             同梱サンプルELF（FS読み書き）
+    elf wayland-client.elf      Wayland GUIサンプルELF
+    elf x11-client.elf          X11 GUIサンプルELF
 
 表示:
     wayland                     Wayland canvas overlayの表示切替
@@ -90,13 +92,17 @@ Java:
 ELF:
     elf hello.elf
     elf fs-test.elf
+    elf wayland-client.elf
+    elf x11-client.elf
+        Wayland/X11 windowがoverlayへ自動表示されます。canvasを
+        クリックしてマウス移動・クリック・キー入力すると終了します。
         詳細は examples/elf/README.md を参照してください。
 
 ## Wayland overlayの操作
 
 - 画面右上の「Wayland」ボタン、または wayland コマンドで
   canvas overlayの表示/非表示を切り替えます。
-- Python cv2/tk/PySide6、C/WASI、Java GUI等が新規windowを
+- Python cv2/tk/PySide6、C/WASI、ELF、Java GUI等が新規windowを
   開くと自動で表示されます。
 - 手動で閉じた後は、既存windowの描画だけでは再表示されず、
   新規windowが開いたときに再表示されます。
@@ -113,8 +119,6 @@ ELF:
 - パイプ（|）は未対応です。; と > >> は使えます。
 - clangはwasm32-wasiのみで、x86-64 ELFは生成できません。
   ELFは外部でビルドした既存バイナリの実行のみです。
-- shellのelfコマンドは表示チャネル未接続のため、ELF GUI
-  クライアントのwindow表示は未対応です。
 - java-guiは同梱AWT/Swingデモ起動用です。任意のJava GUI
   プログラムをshellから直接GUI起動する経路は未対応です。
 - Python本体（Pyodide）はCDNから取得します。初回実行は
@@ -389,9 +393,17 @@ Linux x86-64 ELFはblink fork（x86エミュレータ）で実行します。
 
     elf hello.elf
     elf fs-test.elf
+    elf wayland-client.elf
+    elf x11-client.elf
 
 - hello.elf: 標準出力へ挨拶を出す最小サンプル
 - fs-test.elf: 共有FSへの読み書きを確認するサンプル
+- wayland-client.elf: Wayland GUIサンプル。windowがoverlayへ
+  自動表示され、canvasをクリックしてマウス移動・クリック・
+  キー入力すると終了します。ソースは assets/elf/wayland-client.c
+- x11-client.elf: X11 GUIサンプル。同様にoverlayへ自動表示され、
+  マウス移動・クリック・キー入力で終了します。
+  ソースは assets/elf/x11-client.c
 
 自分のELFファイルは、FSへ置いてパス指定で実行できます。
 
@@ -400,8 +412,6 @@ Linux x86-64 ELFはblink fork（x86エミュレータ）で実行します。
 制限:
 - clangはwasm32-wasiのみで、x86-64 ELFは生成できません。
   ELFは外部でビルドした既存バイナリの実行のみです。
-- shellのelfコマンドは表示チャネル未接続のため、ELF GUI
-  クライアントのwindow表示は未対応です。
 `
 
 export const SEED_FILES = [

@@ -315,10 +315,26 @@ class XConnection {
     this.windows.set(ROOT_ID, root)
   }
 
+  /** 接続終了時に所有 window の surface と共有状態を掃除する。 */
+  close() {
+    if (this.closed) return
+    this.closed = true
+    for (const window of this.windows.values()) this.detachSurface(window)
+    this.windows.clear()
+    for (const [selection, owner] of this.selectionOwners) {
+      if (owner.conn === this) this.selectionOwners.delete(selection)
+    }
+    this.shim.connections.delete(this)
+  }
+
   /** 共有バッファを登録する（MIT-SHM Attach の shmid ハンドル解決用）。 */
   registerBuffer(handle, buffer) {
-    this.buffers.set(handle, buffer instanceof Uint8Array
-      ? buffer : new Uint8Array(buffer))
+    const bytes = buffer instanceof Uint8Array
+      ? buffer : new Uint8Array(buffer)
+    this.buffers.set(handle, bytes)
+    for (const segment of this.shmSegments?.values() ?? []) {
+      if (segment.handle === handle) segment.data = bytes
+    }
   }
 
   receive(chunk) {

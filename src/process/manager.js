@@ -696,10 +696,11 @@ export class ProcessManager {
       terminalSize: spec.terminalSize ?? null,
       displayChannel: spec.display?.channel ?? null,
       displayBuffers: spec.display?.buffers ?? null,
+      displayPort: spec.display?.port ?? null,
       // Python Worker は SAB リングと pool SAB を msg.display で受ける
       display: spec.display?.workerDisplay ?? null,
       options: spec.options ?? {}
-    }, [channel.port1])
+    }, [channel.port1, ...(spec.display?.port ? [spec.display.port] : [])])
     if (spec.stdinData != null) {
       writeStdin(spec.stdinData)
       closeStdin()

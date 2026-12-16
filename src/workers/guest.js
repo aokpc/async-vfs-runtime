@@ -60,6 +60,7 @@ export function onInit(handler) {
       display: msg.displayChannel != null
         ? { channel: msg.displayChannel, buffers: msg.displayBuffers ?? [] }
         : null,
+      displayPort: msg.displayPort ?? null,
       onTerminalResize(fn) { resizeHandler = fn },
       postTermios(state) { self.postMessage(state) },
       fsSync,

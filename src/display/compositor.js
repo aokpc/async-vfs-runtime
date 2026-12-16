@@ -1625,6 +1625,15 @@ class ClientConnection {
     const bytes = buffer instanceof Uint8Array ? buffer
       : new Uint8Array(buffer)
     this.buffers.set(handle, bytes)
+    // Worker 越し中継では pool 実体がスナップショットで再登録される。
+    // create_pool 時に掴んだ旧コピーを最新実体へ差し替える。
+    for (const obj of this.objects.values()) {
+      if (obj.interface === 'wl_shm_pool' &&
+          obj.data.pool.handle === handle) {
+        obj.data.pool.data = bytes
+        obj.data.pool.size = Math.min(obj.data.pool.size, bytes.length)
+      }
+    }
   }
 
   receive(chunk) {
@@ -2120,7 +2129,7 @@ const HANDLERS = {
         client._error(id, 0, `unregistered shared buffer handle ${handle}`)
         return
       }
-      const pool = { data, size: Math.min(size, data.length) }
+      const pool = { data, handle, size: Math.min(size, data.length) }
       client._createObject(poolId, 'wl_shm_pool', obj.version, { pool })
     }
   },

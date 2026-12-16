@@ -5,6 +5,7 @@
 import { AsyncFsClient } from '../vfs/clients.js'
 import { ProcessManager } from '../process/manager.js'
 import { Compositor } from '../display/compositor.js'
+import { XWaylandShim } from '../display/xwayland-shim.js'
 import { WaylandClient, loopbackEndpoint } from '../display/client.js'
 import {
   createSabChannel, createDisplayArena, attachSabChannel
@@ -33,6 +34,7 @@ const compositor = new Compositor({
 compositor.setRenderingEnabled(false)
 compositor.attachCanvas(waylandCanvasEl)
 const seenMappedSurfaces = new Set()
+const xwaylandShim = new XWaylandShim(compositor)
 
 const ASSETS = {
   javaScript: new URL('../../assets/java/openjdk21-wasm/openjdk21.js', import.meta.url).href,
@@ -41,7 +43,9 @@ const ASSETS = {
   clangSysroot: new URL('../../assets/clang/llvm-resources.tar', import.meta.url).href,
   elfModule: new URL('../../assets/elf/dist/index.mjs', import.meta.url).href,
   elfHello: new URL('../../assets/elf/hello.elf', import.meta.url).href,
-  elfFsTest: new URL('../../assets/elf/fs-test.elf', import.meta.url).href
+  elfFsTest: new URL('../../assets/elf/fs-test.elf', import.meta.url).href,
+  elfWayland: new URL('../../assets/elf/wayland-client.elf', import.meta.url).href,
+  elfX11: new URL('../../assets/elf/x11-client.elf', import.meta.url).href
 }
 
 function waylandVisible() {
@@ -168,9 +172,9 @@ const HELP = `組み込み: help pwd cd ls cat echo mkdir touch rm clear history
           java-gui（同梱AWT/SwingをWayland overlayへ表示）
           clang <args...>（例: clang main.c -o main.wasm）
           wasi <file.wasm> [args...]
-          elf <file.elf> [args...] / elf hello.elf
+          elf <file.elf> [args...] / elf hello.elf / elf wayland-client.elf
 表示:     wayland（canvas overlay表示切替）/ wayland-demo
-          Python cv2/tk/PySide6・C/WASI・Java GUIのwindowで自動表示
+          Python cv2/tk/PySide6・C/WASI・ELF・Java GUIのwindowで自動表示
 構文:     ; で複数コマンド、> >> で出力リダイレクト、Ctrl+C で中断
 使い方:   cat README.md / テスト用スクリプトは examples/ 配下
 ファイルはOPFS（不可時はIndexedDB）へ永続化されます。`
@@ -199,6 +203,50 @@ function createDisplay(runtime) {
     const attached = attachSabChannel(compositor, channel)
     return { attached, spec: { channel, buffers: [] } }
   }
+  if (runtime === 'elf') {
+    // ELF Worker 内の blink AF_UNIX endpoint を MessagePort で受け、
+    // Wayland はコンポジタ、X11 は XWayland シムへ接続する。
+    // memfd pool は Worker 側でスナップショット化され、data の前に
+    // buffers として届くため、commit 時点のピクセルを登録できる。
+    const channel = new MessageChannel()
+    const connections = new Set()
+    channel.port1.addEventListener('message', (event) => {
+      const msg = event.data
+      if (msg.type !== 'unix-connect') return
+      const port = msg.port
+      const send = (bytes) => port.postMessage({ type: 'data', bytes })
+      const connection = msg.protocol === 'x11'
+        ? xwaylandShim.connect(send)
+        : compositor.connect(send)
+      connections.add(connection)
+      port.addEventListener('message', (portEvent) => {
+        const data = portEvent.data
+        if (data.type === 'buffers' || data.type === 'data') {
+          for (const { handle, bytes } of data.buffers ?? []) {
+            connection.registerBuffer(handle, bytes)
+          }
+        }
+        if (data.type === 'data') connection.receive(data.bytes)
+        else if (data.type === 'close') {
+          connection.close?.()
+          connections.delete(connection)
+          port.close()
+        }
+      })
+      port.start()
+    })
+    channel.port1.start()
+    return {
+      attached: {
+        close() {
+          for (const connection of connections) connection.close?.()
+          connections.clear()
+          channel.port1.close()
+        }
+      },
+      spec: { port: channel.port2 }
+    }
+  }
   return null
 }
 
@@ -217,7 +265,12 @@ async function runSpec(spec, redirect) {
       stdinPipe: true,
       env: {
         ...(spec.env ?? {}),
-        ...(display ? { WAYLAND_DISPLAY: 'wayland-0' } : {})
+        ...(display ? {
+          WAYLAND_DISPLAY: spec.runtime === 'elf'
+            ? '/run/user/1000/wayland-0' : 'wayland-0',
+          XDG_RUNTIME_DIR: '/run/user/1000',
+          DISPLAY: ':0'
+        } : {})
       },
       ...(display ? { display: display.spec } : {}),
       onStdout,
@@ -475,7 +528,9 @@ async function execCommand(argv, redirect) {
         }
         const elfBytes = await readCommandFile(args[0], {
           'hello.elf': ASSETS.elfHello,
-          'fs-test.elf': ASSETS.elfFsTest
+          'fs-test.elf': ASSETS.elfFsTest,
+          'wayland-client.elf': ASSETS.elfWayland,
+          'x11-client.elf': ASSETS.elfX11
         })
         return await runSpec({
           runtime: 'elf', elfBytes,
