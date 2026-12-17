@@ -6,6 +6,7 @@
 import { AsyncFsClient, SyncFsClient } from '../vfs/clients.js'
 import { StdinReader } from '../vfs/protocol.js'
 import { mountPyodideFs, probePyodideFs } from '../runtimes/python.js'
+import { NetClient, netError } from '../net/sockets.js'
 import { DisplayBridge } from '../display/python-shim/bridge.js'
 import { installX11Bridge } from '../display/x11-bridge.js'
 import { resolveTkinterMode } from '../display/tkinter-mode.js'
@@ -198,6 +199,142 @@ function makeThreadBridge() {
   }
 }
 
+// socket シム（src/display/python-shim/socket.py）。
+// Pyodide 標準 socket は Emscripten ソケット依存で実通信できないため、
+// 表示チャネルの有無によらず常時設置し、実行ごとに
+// sys.modules['socket'] を差し替える（threading シムと同方式。
+// 本物は Pyodide 起動時点で baseline に入っている）。
+// ブリッジは guest.netClient（init の netSab/netSlots から組み立て。
+// guest.js 経由でないこの Worker ではここで作る）を handle 表で
+// Python へ公開する。ブロッキング・timeout・協調スレッドとの併用は
+// シム側のポーリングが担うため、ブリッジは nohang 系だけを出す。
+// null は Pyodide で jsnull になるため、無い場合は undefined を返す
+// （Python 側では None になる）。
+function makeNetBridge(netClient) {
+  const handles = new Map()
+  let nextId = 1
+  const waitHeader = new Int32Array(new SharedArrayBuffer(4))
+  const get = (id) => {
+    const sock = handles.get(id)
+    if (sock == null) throw netError('EBADF', `bad socket handle: ${id}`)
+    return sock
+  }
+  const register = (sock) => {
+    const id = nextId++
+    handles.set(id, sock)
+    return id
+  }
+  return {
+    create(kind) {
+      if (netClient == null) {
+        throw netError('ENOSYS',
+          'net channel not provided (ProcessManager spec.net)')
+      }
+      return register(
+        kind === 'udp' ? netClient.udpSocket() : netClient.tcpSocket())
+    },
+    close(id) {
+      const sock = handles.get(id)
+      if (sock != null) {
+        handles.delete(id)
+        sock.close()
+      }
+    },
+    // 実行終了時に開いたままのソケットを全て閉じる（warm pool 再利用で
+    // スロット・listen ポートを次 run へ漏らさない）
+    closeAll() {
+      for (const sock of handles.values()) {
+        try { sock.close() } catch { /* 無視 */ }
+      }
+      handles.clear()
+    },
+    tcpListen(id, port, address, backlog) {
+      const sock = get(id)
+      sock.listen(port, { address, backlog })
+      return sock.localPort
+    },
+    tcpConnect(id, port, address) {
+      const sock = get(id)
+      sock.connect(port, address)
+      return sock.localPort
+    },
+    // nohang accept。接続が無ければ undefined（Python 側でポーリング）
+    accept(id) {
+      const conn = get(id).accept({ nohang: true })
+      return conn == null ? undefined : register(conn)
+    },
+    readAvailable(id, length) {
+      return get(id).readAvailable(length)
+    },
+    eof(id) {
+      return get(id).eof
+    },
+    available(id) {
+      return get(id).available
+    },
+    writeAvailable(id, data) {
+      return get(id).writeAvailable(data)
+    },
+    shutdownWrite(id) {
+      get(id).shutdownWrite()
+    },
+    shutdownRead(id) {
+      get(id).shutdownRead()
+    },
+    udpBind(id, port, address) {
+      const sock = get(id)
+      sock.bind(port, address)
+      return sock.localPort
+    },
+    // 送信リング満杯は EAGAIN（Python 側ポーリングでブロック/timeout 化）
+    udpSend(id, data, port, address) {
+      return get(id).send(data, port, address, { overflow: 'error' })
+    },
+    udpRecvAvailable(id, length) {
+      const datagram = get(id).recvAvailable(length)
+      return datagram == null ? undefined : datagram
+    },
+    localPort(id) {
+      return get(id).localPort ?? undefined
+    },
+    remotePort(id) {
+      return get(id).remotePort ?? undefined
+    },
+    // 単独スレッド時のポーリング待機（ホストポンプ・相手プロセスは進む）
+    waitMs(ms) {
+      Atomics.wait(waitHeader, 0, 0, Math.max(0, ms | 0))
+    }
+  }
+}
+
+let socketShimInstalled = false
+async function installSocketShim(options = {}) {
+  if (socketShimInstalled || pyodide == null) return true
+  try {
+    pyodide.FS.mkdirTree('/avfs-shims')
+    let text = options.shimSources?.['socket.py']
+    if (text == null) {
+      const url = new URL('../display/python-shim/socket.py',
+        import.meta.url)
+      text = await (await fetch(url)).text()
+    }
+    pyodide.FS.writeFile('/avfs-shims/socket.py', text)
+  } catch (e) {
+    // Node テストハーネス等で shimSources 未指定の場合は fetch が
+    // 失敗する。その実行では本物 socket のまま続行する。
+    currentGuest?.stderr.write(
+      `warning: socket shim unavailable (${e}); ` +
+      'falling back to stock socket\n')
+    return false
+  }
+  pyodide.runPython(
+    "import sys\n" +
+    "if '/avfs-shims' not in sys.path:\n" +
+    "    sys.path.insert(0, '/avfs-shims')")
+  socketShimInstalled = true
+  return true
+}
+
 let shimsInstalled = false
 async function installDisplayShims(options = {}) {
   if (shimsInstalled || pyodide == null) return
@@ -310,6 +447,11 @@ self.addEventListener('message', async (event) => {
     termiosState: null,
     fsSync: new SyncFsClient(msg.sab, msg.cwd),
     fsAsync: new AsyncFsClient(msg.fsPort, msg.cwd),
+    // SAB localhost TCP/UDP（guest.js と同じ組み立て。この Worker は
+    // guest.js を経由しないためここで作る）
+    netClient: msg.netSab != null
+      ? new NetClient({ sab: msg.netSab, slots: msg.netSlots ?? [] })
+      : null,
     stdout: { write: (t) => self.postMessage({ type: 'stdout', data: String(t) }) },
     stderr: { write: (t) => self.postMessage({ type: 'stderr', data: String(t) }) }
   }
@@ -371,6 +513,26 @@ self.addEventListener('message', async (event) => {
         'del _ilu, _spec, _low\n' +
         'builtins.__avfs_threading_module__ = _avfs_threading_module\n' +
         'del _avfs_threading_module, _name')
+    }
+    // socket シムを新鮮な状態で差し込む（表示チャネル無しでも使える）。
+    // baseline モジュール（asyncio 等）が掴んだ本物 socket 参照も
+    // threading と同様にシムへ差し替える。
+    guest.socketShim = await installSocketShim(msg.options ?? {})
+    if (guest.socketShim) {
+      guest.netBridge = makeNetBridge(guest.netClient)
+      pyodide.globals.set('__avfs_net_bridge__', guest.netBridge)
+      pyodide.runPython(
+        'import builtins, sys\n' +
+        'builtins.__avfs_net_bridge__ = __avfs_net_bridge__\n' +
+        'del __avfs_net_bridge__\n' +
+        '_real_socket = sys.modules.get("socket")\n' +
+        'sys.modules.pop("socket", None)\n' +
+        'import socket as _avfs_socket_module\n' +
+        'for _mod in list(sys.modules.values()):\n' +
+        '    if _mod is not None and getattr(_mod, "socket", None) ' +
+        'is _real_socket:\n' +
+        '        _mod.socket = _avfs_socket_module\n' +
+        'del _real_socket, _mod, _avfs_socket_module')
     }
     // 表示ブリッジ: cv2.imshow / tkinter シムが使う。
     // ブリッジは実行ごとに差し替え、終了時に外す（warm pool 再利用対策）。
@@ -450,9 +612,12 @@ self.addEventListener('message', async (event) => {
     try {
       pyodide?.runPython(
         'import builtins\n' +
-        'builtins.__avfs_display_bridge__ = None')
+        'builtins.__avfs_display_bridge__ = None\n' +
+        'builtins.__avfs_net_bridge__ = None')
     } catch { /* Pyodide 未ロード時は無視 */ }
     try { guest.displayBridge?.close() } catch { /* 既に閉じていれば無視 */ }
+    // 開いたままのソケットを閉じてスロットを返却する
+    try { guest.netBridge?.closeAll() } catch { /* 無視 */ }
     // 本家 tkinter は Tcl interp と X 接続がプロセス寿命で残り、
     // 次 run の新チャネルへ張り替えられない（実測: 2 回目の native
     // Tk() が旧接続で固まる）。native 使用後は warm pool へ戻さず

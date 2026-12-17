@@ -13,6 +13,7 @@ import {
   createStdinChannel, createSyncChannel, StdinReader, StdinWriter
 } from '../vfs/protocol.js'
 import { createNodeRuntime, EventEmitter, serveFsProxy } from '../runtimes/node.js'
+import { NetClient } from '../net/sockets.js'
 
 let nextChildPid = 1000
 
@@ -170,6 +171,13 @@ self.addEventListener('message', async (event) => {
       })
     },
     spawnHost: makeSpawnHost(guest),
+    // SAB localhost TCP/UDP（ProcessManager が netSab / netSlots を発行
+    // した場合のみ。guest.js を使わないためここで独自に組み立てる。
+    // child_process / worker_threads の子には渡らないので、子では
+    // net / dgram が明示エラーになる）。
+    netClient: msg.netSab != null
+      ? new NetClient({ sab: msg.netSab, slots: msg.netSlots ?? [] })
+      : null,
     stdin: msg.stdinSab != null ? (() => {
       const reader = new StdinReader(msg.stdinSab)
       return {

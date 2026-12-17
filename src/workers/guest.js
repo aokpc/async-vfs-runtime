@@ -6,6 +6,7 @@
 import { AsyncFsClient, SyncFsClient } from '../vfs/clients.js'
 import { StdinReader } from '../vfs/protocol.js'
 import { SpawnClient } from '../process/spawn.js'
+import { NetClient } from '../net/sockets.js'
 
 export function onInit(handler) {
   let resizeHandler = null
@@ -60,12 +61,14 @@ export function onInit(handler) {
       display: msg.displayChannel != null
         ? { channel: msg.displayChannel, buffers: msg.displayBuffers ?? [] }
         : null,
-      displayPort: msg.displayPort ?? null,
       onTerminalResize(fn) { resizeHandler = fn },
       postTermios(state) { self.postMessage(state) },
       fsSync,
       fsAsync,
       // exec / posix_spawn 委譲（ProcessManager が発行した場合のみ）
+      netClient: msg.netSab != null
+        ? new NetClient({ sab: msg.netSab, slots: msg.netSlots ?? [] })
+        : null,
       spawnClient: msg.spawnSab != null
         ? new SpawnClient({
             sab: msg.spawnSab, pipes: msg.spawnPipes ?? [],

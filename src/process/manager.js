@@ -12,6 +12,9 @@ import {
 } from '../vfs/protocol.js'
 import { AsyncFsClient } from '../vfs/clients.js'
 import { createSpawnChannel, detectExecutable } from './spawn.js'
+import {
+  createNetChannel, serveNetChannel, SocketRegistry
+} from '../net/sockets.js'
 
 const MB = 1024 * 1024
 
@@ -303,6 +306,7 @@ export class ProcessManager {
   #spawnPipeCount
   #spawnPipeCapacity
   #delegatedRunning = 0
+  #socketRegistry = new SocketRegistry()
   #autoFsByGrants = new Map()
   #nextPid = 1
   #processes = new Map()
@@ -465,6 +469,10 @@ export class ProcessManager {
    *   時は x11Channels プール含む）を msg.display で worker へ渡す。
    *   組み立ては src/display/python-display.js の
    *   createPythonDisplay を使う。
+   * - net: SAB localhost TCP/UDP チャネルを発行するか。既定は
+   *   wasi / elf / node / python で有効、false で無効。ゲスト側は
+   *   init の netSab / netSlots から NetClient を作る
+   *   （src/net/sockets.js）。127.0.0.1 のみ。
    * - session=true はセッション固定（再利用プールへ戻さない）。
    * - spawn: exec / posix_spawn 委譲チャネルを発行するか。既定は
    *   wasi / elf / node / python で有効、false で無効。ゲスト側は
@@ -503,6 +511,12 @@ export class ProcessManager {
       : null
     const delegatedChildren = new Map() // pid -> child record
     let stopSpawnChannel = null
+    // SAB localhost TCP/UDP（src/net/sockets.js）。全プロセスで
+    // 1つの SocketRegistry（= 1つの localhost 名前空間）を共有する。
+    const netEnabled = spec.net ??
+      ['wasi', 'elf', 'node', 'python'].includes(spec.runtime)
+    const netChannel = netEnabled ? createNetChannel() : null
+    let stopNetChannel = null
     const channel = new MessageChannel()
     this.#daemonPort.postMessage(
       { type: 'attach', sab, port: channel.port2, grants: spec.grants },
@@ -630,6 +644,8 @@ export class ProcessManager {
       // 委譲した子は親と運命を共にする（孤児化させない）。
       // exec 近似では親が wait 済みなので通常ここには残らない。
       stopSpawnChannel?.()
+      stopNetChannel?.()
+      this.#socketRegistry.releaseProcess(pid)
       for (const child of delegatedChildren.values()) {
         if (child.result == null) child.handle.kill()
       }
@@ -688,6 +704,9 @@ export class ProcessManager {
         this.#handleSpawnRequest(
           spec, stdinSab, spawnChannel, delegatedChildren, request))
     }
+    if (netChannel != null) {
+      stopNetChannel = serveNetChannel(this.#socketRegistry, pid, netChannel)
+    }
     worker.postMessage({
       type: 'init', pid,
       code: spec.code, wasmBytes: spec.wasmBytes, elfBytes: spec.elfBytes,
@@ -696,6 +715,8 @@ export class ProcessManager {
       sab, stdinSab, fsPort: channel.port1, stdinData: spec.stdinData,
       spawnSab: spawnChannel?.sab ?? null,
       spawnPipes: spawnChannel?.pipes ?? null,
+      netSab: netChannel?.sab ?? null,
+      netSlots: netChannel?.slots ?? null,
       stdinIsTty: spec.stdinIsTty ?? false,
       terminalSize: spec.terminalSize ?? null,
       displayChannel: spec.display?.channel ?? null,

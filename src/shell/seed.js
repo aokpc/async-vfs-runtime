@@ -79,6 +79,11 @@ Python:
         threadingシム（JSPI協調実行）のデモ。複数スレッドの
         インターリーブ、Lock、Event/Condition、
         ThreadPoolExecutor、time.sleepの協調切り替えを確認します。
+    node examples/node/net_echo.js
+    python examples/python/socket_echo.py
+        SAB localhost TCP/UDP（127.0.0.1のみ）のechoデモ。
+        Node net/dgram、Python socket、C/WASIスタブから使えます。
+        外部ネットワークへは接続できません。
 
 C:
     clang examples/c/main.c -o main.wasm
@@ -162,12 +167,78 @@ for (let i = 0; i < 20; i++) {
 console.log('appended 20 lines as', label, '->', path)
 `
 
+const NODE_NET_ECHO = `// SAB localhost TCP/UDP（127.0.0.1のみ）のechoデモ
+const net = require('net')
+const dgram = require('dgram')
+const server = net.createServer((conn) => {
+  conn.on('data', (data) => conn.write(data))
+  conn.on('end', () => conn.end())
+})
+server.listen(0, '127.0.0.1', () => {
+  const port = server.address().port
+  const client = net.connect(port, '127.0.0.1', () => {
+    client.end('hello-tcp')
+  })
+  let received = ''
+  client.on('data', (data) => { received += data })
+  client.on('end', () => {
+    console.log('tcp echo:', received)
+    server.close()
+    const udp = dgram.createSocket('udp4')
+    udp.on('message', (msg) => {
+      console.log('udp echo:', String(msg))
+      udp.close()
+    })
+    udp.bind(0, '127.0.0.1', () => {
+      const udpPort = udp.address().port
+      const sender = dgram.createSocket('udp4')
+      sender.send('hello-udp', udpPort, '127.0.0.1', () => sender.close())
+    })
+  })
+})
+`
+
 const PYTHON_HELLO = `# Python 動作確認
 import sys
 
 print("hello-python", 40 + 2)
 print("version:", sys.version.split()[0])
 print("argv:", sys.argv[1:] or "(なし)")
+`
+
+const PYTHON_SOCKET_ECHO = `# SAB localhost TCP/UDP（127.0.0.1のみ）のechoデモ
+import socket
+import threading
+
+listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+listener.bind(("127.0.0.1", 0))
+listener.listen(1)
+port = listener.getsockname()[1]
+
+def serve():
+    conn, _ = listener.accept()
+    data = conn.recv(65536)
+    conn.sendall(data)
+    conn.close()
+    listener.close()
+
+thread = threading.Thread(target=serve)
+thread.start()
+client = socket.create_connection(("127.0.0.1", port))
+client.sendall(b"hello-tcp")
+print("tcp echo:", client.recv(65536).decode())
+client.close()
+thread.join()
+
+udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+udp.bind(("127.0.0.1", 0))
+udp_port = udp.getsockname()[1]
+sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+sender.sendto(b"hello-udp", ("127.0.0.1", udp_port))
+data, _ = udp.recvfrom(65536)
+print("udp echo:", data.decode())
+sender.close()
+udp.close()
 `
 
 const PYTHON_CV2 = `# cv2.imshow シムでグラデーション画像を表示する。
@@ -422,11 +493,13 @@ export const SEED_FILES = [
   ['examples/node/hello.js', NODE_HELLO],
   ['examples/node/fs-test.js', NODE_FS_TEST],
   ['examples/node/append.js', NODE_APPEND],
+  ['examples/node/net_echo.js', NODE_NET_ECHO],
   ['examples/python/hello.py', PYTHON_HELLO],
   ['examples/python/cv2_imshow.py', PYTHON_CV2],
   ['examples/python/tkinter_gui.py', PYTHON_TKINTER],
   ['examples/python/pyside6_gui.py', PYTHON_PYSIDE6],
   ['examples/python/threading_demo.py', PYTHON_THREADING],
+  ['examples/python/socket_echo.py', PYTHON_SOCKET_ECHO],
   ['examples/c/main.c', C_MAIN],
   ['examples/java/Hello.java', JAVA_HELLO],
   ['examples/java/Gui.java', JAVA_GUI],
