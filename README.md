@@ -22,7 +22,7 @@ Java/clang/ELF資産は `assets/` に同梱する（合計約179MB、単一フ�
 
 shell画面にはWaylandコンポジタcanvasのオーバーレイがあり、右上の
 「Wayland」ボタン、`wayland` コマンド、オーバーレイの閉じるボタンで
-CSS `display` により表示切替できる。Python cv2/tk/PySide6、C/WASI、
+CSS `display` により表示切替できる。Python cv2/tk/PySide6/pygame、C/WASI、
 Java GUI（XWayland経由）等が新規windowを開くと自動表示し、手動で
 閉じた後は既存windowのcommitだけでは再表示せず、新規windowで再表示
 する。非表示中はcanvas描画を止めるが、commit受付・バッファrelease・

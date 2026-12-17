@@ -692,6 +692,57 @@ python-display.test.js で実測（pass、約32秒）。
 deltaY 前提の換算（ceil(|v|/40) units）で、実機ノッチ量が
 想定と違えば調整が要る。
 
+## Python pygame-ce 配線（2026-12-17）
+
+Pyodide 314.0.8 の pyodide-lock に pygame-ce 2.5.7
+（SDL 2.32.10、wheel 1.5MB、sha256 は lock と一致）の公式
+wheel がある。ただし SDL ビデオドライバは emscripten のみで
+dummy/offscreen は無く（実測 `dummy not available`）、
+Worker 内では DOM（screen/document）不在のため SDL ビデオ
+初期化が fatal error になる。メインスレッドでは
+`pyodide.canvas.setCanvas2D` + OffscreenCanvas でも Worker
+では使えない。一方 Surface / draw / sprite / font /
+transform / time はビデオ初期化なしで Worker 内で動作する
+（実測）。
+
+配線は `src/display/python-shim/pygame.py` ラッパ:
+表示チャネル付き実行でのみ sys.path 先頭へ設置し、
+`import pygame` で実 pygame-ce を読み込んでから
+display / event / key / mouse の入出力面だけを差し替える。
+`display.set_mode` は実 Surface + Wayland ウィンドウ
+（ブリッジ経由、表示タブ自動起動に乗る）、
+`display.flip/update` は BGRA バイト列を commit して
+入力を取り込む。`event.get/poll/wait` はブリッジ入力を
+pygame Event へ変換（KEYDOWN/UP・MOUSEMOTION・
+MOUSEBUTTONDOWN/UP・MOUSEWHEEL・QUIT・WINDOWCLOSE・
+VIDEORESIZE 等）、`key.get_pressed` / `mouse.get_pos` 等は
+取り込んだ状態を返す。描画・スプライト・フォントは実物の
+まま。worker はコードが pygame に触れる場合に
+`loadPackage('pygame-ce')` を先行取得する（import 時の
+同期ロード不可のため）。表示チャネルが無い実行では
+ラッパを設置せず実 pygame-ce がそのまま import される
+（Surface のみの利用可）。
+
+検証（2026-12-17、`test/python-pygame.test.js`）:
+headless Chrome 実 canvas で set_mode（320x240）、
+draw.rect、sprite Group.draw、font.render、flip の
+赤/緑/青ピクセル、実マウスクリックと KeyA 入力の
+MOUSEBUTTONDOWN/KEYDOWN（key=97、unicode='a'、
+get_pressed/get_pos 反映）、closeSurface からの QUIT で
+正常終了を確認（1/1 pass）。python-browser 回帰も pass。
+
+制限:
+- mixer は Worker に AudioContext が無く初期化できない
+  （`No audio context available` 実測）。音声は未対応。
+  `pygame.init()` は display/font 成功・mixer/joystick
+  失敗として (2, 2) を返す
+- `Surface.convert()/convert_alpha()` は display 未初期化
+  のためエラー（Surface 型は不変で差し替え不可）。
+  代替は `copy()` / SRCALPHA Surface の直接利用
+- OpenGL（OPENGL フラグ）、fullscreen、grab、IME は未対応
+- 日本語フォントは同梱なし（font.Font(None) は内蔵
+  フォントで英数字のみ）。日本語はフォントファイル指定が要る
+
 ## Python PySide6 互換シム（2026-12-15）
 
 公式 PySide6 wasm wheel が無いため（上記実測）、互換シムを

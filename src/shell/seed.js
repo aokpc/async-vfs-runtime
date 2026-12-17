@@ -76,6 +76,10 @@ Python:
         以後のpython実行に適用されます。
     python examples/python/pyside6_gui.py
         PySide6シムのQWidget/QPushButton。Quitボタンで終了します。
+    python examples/python/pygame_demo.py
+        pygame-ce本家（Pyodide公式パッケージ）の跳ねるボール。
+        クリックで色が変わり、qキーかwindowを閉じると終了します。
+        初回はpygame-ce wheel（約1.5MB）をCDNから取得します。
     python examples/python/threading_demo.py
         threadingシム（JSPI協調実行）のデモ。複数スレッドの
         インターリーブ、Lock、Event/Condition、
@@ -113,7 +117,7 @@ ELF:
 
 - 画面右上の「Wayland」ボタン、または wayland コマンドで
   canvas overlayの表示/非表示を切り替えます。
-- Python cv2/tk/PySide6、C/WASI、ELF、Java GUI等が新規windowを
+- Python cv2/tk/PySide6/pygame、C/WASI、ELF、Java GUI等が新規windowを
   開くと自動で表示されます。
 - 手動で閉じた後は、既存windowの描画だけでは再表示されず、
   新規windowが開いたときに再表示されます。
@@ -322,6 +326,48 @@ print("pyside6-ready", flush=True)
 sys.exit(app.exec())
 `
 
+const PYTHON_PYGAME = `# pygame-ce 本家のGUI例。跳ねるボールを表示する。
+# クリックでボールの色が変わり、qキーかwindowを閉じると終了する。
+import pygame
+
+pygame.init()
+screen = pygame.display.set_mode((480, 320))
+pygame.display.set_caption("pygame demo")
+font = pygame.font.Font(None, 28)
+clock = pygame.time.Clock()
+pos = [80.0, 80.0]
+vel = [3.0, 2.2]
+colors = [(255, 80, 80), (80, 255, 80), (80, 120, 255), (255, 220, 80)]
+color_index = 0
+running = True
+frames = 0
+while running and frames < 3600:
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+        elif event.type == pygame.KEYDOWN and event.key == pygame.K_q:
+            running = False
+        elif event.type == pygame.MOUSEBUTTONDOWN:
+            color_index = (color_index + 1) % len(colors)
+            print("click", event.pos, flush=True)
+    pos[0] += vel[0]
+    pos[1] += vel[1]
+    if pos[0] < 24 or pos[0] > 456:
+        vel[0] = -vel[0]
+    if pos[1] < 24 or pos[1] > 296:
+        vel[1] = -vel[1]
+    screen.fill((24, 24, 40))
+    pygame.draw.circle(
+        screen, colors[color_index], (int(pos[0]), int(pos[1])), 24)
+    screen.blit(font.render("pygame-ce: click / q to quit", True,
+                            (255, 255, 255)), (16, 12))
+    pygame.display.flip()
+    clock.tick(60)
+    frames += 1
+pygame.quit()
+print("pygame-done", frames, flush=True)
+`
+
 const PYTHON_THREADING = `# Python threading シム（JSPI協調実行）のデモ。
 # 1スレッド=1 promising stackで、sleepやLock等の待機点で
 # 他スレッドへ切り替わる（プリエンプションは無い）。
@@ -503,6 +549,7 @@ export const SEED_FILES = [
   ['examples/python/cv2_imshow.py', PYTHON_CV2],
   ['examples/python/tkinter_gui.py', PYTHON_TKINTER],
   ['examples/python/pyside6_gui.py', PYTHON_PYSIDE6],
+  ['examples/python/pygame_demo.py', PYTHON_PYGAME],
   ['examples/python/threading_demo.py', PYTHON_THREADING],
   ['examples/python/socket_echo.py', PYTHON_SOCKET_ECHO],
   ['examples/c/main.c', C_MAIN],

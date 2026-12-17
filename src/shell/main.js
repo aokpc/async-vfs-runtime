@@ -178,7 +178,7 @@ const HELP = `組み込み: help pwd cd ls cat echo mkdir touch rm clear history
           elf <file.elf> [args...] / elf hello.elf / elf wayland-client.elf
 表示:     wayland（canvas overlay表示切替）/ wayland-demo
           tkinter native|shim（本家Tcl/Tkとシムの切替、既定shim）
-          Python cv2/tk/PySide6・C/WASI・ELF・Java GUIのwindowで自動表示
+          Python cv2/tk/PySide6/pygame・C/WASI・ELF・Java GUIのwindowで自動表示
 構文:     ; で複数コマンド、> >> で出力リダイレクト、Ctrl+C で中断
 使い方:   cat README.md / テスト用スクリプトは examples/ 配下
 ファイルはOPFS（不可時はIndexedDB）へ永続化されます。`

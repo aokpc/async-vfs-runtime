@@ -339,7 +339,7 @@ let shimsInstalled = false
 async function installDisplayShims(options = {}) {
   if (shimsInstalled || pyodide == null) return
   const names = ['_avfs_display.py', 'cv2.py', 'tkinter.py',
-    'opencv_imshow.py',
+    'opencv_imshow.py', 'pygame.py',
     'PySide6/__init__.py', 'PySide6/QtCore.py',
     'PySide6/QtGui.py', 'PySide6/QtWidgets.py',
     'PySide6/QtQml.py', 'PySide6/QtQuick.py']
@@ -347,6 +347,10 @@ async function installDisplayShims(options = {}) {
   for (const name of names) {
     let text = options.shimSources?.[name]
     if (text == null) {
+      // pygame.py は任意（shimSources 一覧が旧い呼び出し側でも
+      // 表示シム全体を落とさない。無い場合は実 pygame-ce が
+      // そのまま import され、display は使えない）
+      if (name === 'pygame.py' && options.shimSources != null) continue
       const url = new URL(`../display/python-shim/${name}`, import.meta.url)
       text = await (await fetch(url)).text()
     }
@@ -582,6 +586,19 @@ self.addEventListener('message', async (event) => {
       installTtyOps(guest)
     }
     pyodide.FS.chdir(msg.cwd ?? '/')
+    // pygame-ce は import 時に同期ロードできない（シムが実物を
+    // 読み込む）ため、コードが pygame に触れる場合は先に取得する。
+    // runPythonAsync の loadPackageFromImports でも入るが、
+    // 動的 import やファイル経由の取りこぼしを避ける。
+    if (/\bpygame\b/.test(msg.code ?? '')) {
+      try {
+        await pyodide.loadPackage('pygame-ce')
+      } catch (e) {
+        guest.stderr.write(
+          `warning: pygame-ce load failed (${e}); ` +
+          'import pygame will fail\n')
+      }
+    }
     const globals = pyodide.toPy({ __name__: '__main__' })
     try {
       await pyodide.runPythonAsync(msg.code ?? '', { globals })
