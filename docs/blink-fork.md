@@ -363,5 +363,49 @@ tty ioctl は C 層（`blink/terminal.c`）で処理されていたため、こ�
   74 PASS、run-flock.mjs 40 PASS。ProcessManager 経由の統合は
   `test/spawn.test.js`、設計詳細は docs/spawn-delegation.md。
 - 残制限: 子メモリ副作用は戻らない、blocking wait/pipe の
-  シグナル割り込み不可、epoll ENOSYS（ビルド自体が未対応）、
-  exec の pid 同一性なし、非 UTF-8 argv/env/path は JSON で壊れる。
+  シグナル割り込み不可、exec の pid 同一性なし、非 UTF-8
+  argv/env/path は JSON で壊れる。（epoll ENOSYS は下記
+  AF_INET 節で解消。）
+
+## AF_INET ホスト委譲 + epoll（2026-12-17）
+
+- `libblink/blink/hostnet.c`（新規）+ EM_JS ブリッジ
+  `Module.blinkHostNetCall`（hostspawn 同型、op 0-13）。
+  TS 側は `emulator.setNetHandler(handler)`（interface.ts の
+  `X86NetHandler`、同期・blocking 契約、socket id は handler
+  割当）。handler 未設定時は AF_INET は従来の VFS 経路。
+  async-vfs-runtime 側は `createBlinkNetHandler(netClient)` が
+  SAB localhost SocketRegistry へ接続する（127.0.0.1 のみ、
+  AF_INET6 は ::1/::/v4-mapped を同一 endpoint へ写像）。
+- C 層がゲスト descriptor・O_NONBLOCK（dup 共有）・接続状態・
+  ソケットオプションを保持。socket/bind/listen/accept/connect
+  （nonblocking は EINPROGRESS + poll + SO_ERROR）/send/recv/
+  sendto/recvfrom/shutdown/getsockname/getpeername/
+  setsockopt/getsockopt、MSG_PEEK/WAITALL/DONTWAIT/TRUNC、
+  FIONREAD/FIONBIO、fstat（S_IFSOCK）、lseek/pread/pwrite
+  ESPIPE。プロセス終了（exit group / fatal signal）で全
+  ソケットを handler へ close し、相手へ EOF・listen 解放。
+- `libblink/blink/hostepoll.c`（新規）: Emscripten ビルドは
+  HAVE_EPOLL_PWAIT1 が無く epoll syscall 未登録だったため、
+  watched fd を FdCb poll で走査する epoll を実装し
+  epoll_create/create1/ctl/wait/pwait/pwait2 を登録。
+  level-triggered、EPOLLET（遷移のみ）、EPOLLONESHOT、
+  EPOLLRDHUP（POLLHUP 近似）、ERR/HUP 常時報告。watched fd
+  番号の close で watch 除去（dup 片方 close でも外れる制限）。
+  poll/select/epoll 待ちは hostnet/hostpipe 含む場合 2ms
+  再ポーリング（SAB 到着は JS wakeup を起こさないため）。
+- wasm 再ビルド: emsdk 6.0.9、`blinkenlib.wasm` 403238 バイト。
+  blink-js tsc + build 通過。
+- 検証: `test/elf-net.test.js` 5/5（実 ELF + Node/Python
+  プロセス間 TCP/UDP、エラー、nonblocking、poll/select/epoll、
+  peek/trunc/waitall、SO_RCVTIMEO、client bind）。既存 verify
+  回帰なし: run.mjs / run-unixsock.mjs / run-spawn.mjs
+  （28 PASS）/ run-flock.mjs / run-vtime.mjs / run-sigwinch.mjs /
+  run-wayland.mjs 全 PASS。net/node-net/wasi-net/elf テスト
+  22/22。
+- 残制限: blocking 待ち中のシグナル割り込み不可、TCP bind の
+  EADDRINUSE は listen 時、bind(0) エフェメラルは
+  listen/connect 時、接続済み UDP の ICMP refused 無し、
+  fork 子モードから委譲子へソケット fd 不通過、MSG_OOB
+  EOPNOTSUPP、SOCK_RAW EPROTONOSUPPORT。詳細は
+  docs/net-sockets.md。

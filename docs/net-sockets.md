@@ -72,7 +72,24 @@
 - C/WASI: `avfs_net` 拡張 + `src/guest/socket.{h,c}` スタブ
   （再コンパイル + スタブリンク必須。termios/spawn 拡張と同型）。
   ソケットは WASI fd として `read`/`write`/`close`/`poll` でも使える。
-- ELF（blink）: AF_INET は未対応（下記制限）。
+- ELF（blink）: AF_INET / AF_INET6（未改造 static ELF のまま）。
+  blink fork C 層 `hostnet.c` が EM_JS ブリッジ
+  `Module.blinkHostNetCall` で同期 handler
+  （`emulator.setNetHandler`、`X86NetHandler`）へ委譲し、
+  `src/runtimes/elf.js` の `createBlinkNetHandler(netClient)` が
+  NetClient へ接続する。socket/bind/listen/accept/connect/
+  send/recv/sendto/recvfrom/shutdown、poll/select/epoll
+  （`hostepoll.c`、Emscripten ビルドで epoll syscall 自体を新規
+  登録）、blocking/nonblocking（nonblocking connect は
+  EINPROGRESS + poll + SO_ERROR）、getsockname/getpeername、
+  setsockopt/getsockopt（SO_TYPE/SO_ERROR/SO_ACCEPTCONN/
+  SO_REUSEADDR/SO_REUSEPORT/SO_KEEPALIVE/SO_BROADCAST/
+  SO_DONTROUTE/SO_SNDBUF/SO_RCVBUF/SO_RCVTIMEO/SO_SNDTIMEO/
+  SO_LINGER、TCP_NODELAY、IP_TOS/IP_TTL。多くは保持のみ）、
+  MSG_PEEK/MSG_WAITALL/MSG_DONTWAIT/MSG_TRUNC、FIONREAD/FIONBIO。
+  AF_INET6 は同一 localhost へ写像（::1 / :: / v4-mapped のみ、
+  名前応答はゲスト family）。handler 未設定時は従来の VFS
+  ソケット経路のまま。
 
 ## 制限
 
@@ -86,10 +103,19 @@
 - close 時に相手 rx へ入りきらない未中継分は捨てる（RST 相当）。
 - ホストポンプがコピーを挟むため、スループットはリング容量と
   ポンプの起床頻度に依存する。ゼロコピーではない。
-- ELF（blink）AF_INET は未実装。blink fork の C 層へ
-  socket/bind/listen/accept/connect/send/recv のホスト委譲
-  （hostspawn 同型）を追加する必要がある。AF_UNIX は実装済み
-  （Wayland 接続に使用中）。
+- ELF（blink）固有: blocking recv/send/accept は handler 内
+  （Atomics.wait）で待つため、待ち中のゲストシグナル割り込みは
+  効かない（spawn pipe と同型）。poll/select/epoll の待ちは
+  2ms 再ポーリングでシグナル確認する。TCP bind は記録のみで
+  EADDRINUSE は listen 時（Python シムと同型）。bind(0) の
+  エフェメラル割当は listen/connect 時まで遅延（それ以前の
+  getsockname は 0.0.0.0:0）。接続済み UDP の相手不在に ICMP
+  ECONNREFUSED 相当は無い（ドロップのみ）。epoll は watched fd
+  番号の close で watch を外す（dup の片方 close でも外れる。
+  Linux は最後の dup close 時）。fork snapshot の子モードから
+  委譲子へソケット fd は渡らない（委譲子は manager から自前の
+  net チャネルを受け、同一 registry で通信できる）。
+  MSG_OOB は EOPNOTSUPP、SOCK_RAW は EPROTONOSUPPORT。
 
 ## 検証
 
@@ -97,3 +123,11 @@
 ECONNREFUSED / EADDRINUSE / 非 localhost 拒否、リング満杯時の
 writeAvailable 停止と再開、UDP 境界保持・順序固定・宛先不在
 ドロップ、送信リング満杯、相手プロセス終了で EOF。
+`test/elf-net.test.js`（gcc -static 実 ELF、2026-12-17）:
+ELF TCP server + Node client echo 200000 バイト + 半閉鎖、
+Node server + ELF client、ELF/Node 双方向 UDP、Python client
+とのプロセス間 echo、ECONNREFUSED（blocking/nonblocking +
+poll + SO_ERROR）、EADDRNOTAVAIL、UDP/TCP EADDRINUSE、
+poll/select/epoll（EPOLLET）readiness、FIONREAD、MSG_PEEK/
+MSG_TRUNC/MSG_WAITALL、SO_RCVTIMEO、client bind localPort、
+SO_ACCEPTCONN/TCP_NODELAY。

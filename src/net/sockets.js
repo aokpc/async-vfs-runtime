@@ -155,6 +155,14 @@ export class DatagramRing {
 
   /** 先頭データグラムを取り出す。無ければ null。 */
   tryReceive() {
+    const datagram = this.peekReceive()
+    if (datagram == null) return null
+    ringConsume(this.#views, 8 + datagram.data.length)
+    return datagram
+  }
+
+  /** 先頭データグラムを消費せずに覗く（MSG_PEEK 用）。無ければ null。 */
+  peekReceive() {
     if (this.buffered < 8) return null
     const head = ringPeekBytes(this.#views, 0, 8)
     const dv = new DataView(head.buffer)
@@ -163,7 +171,6 @@ export class DatagramRing {
     const payload = ringPeekBytes(this.#views, 8, length)
     const srcPort = dv.getUint16(4, true)
     const dstPort = dv.getUint16(6, true)
-    ringConsume(this.#views, 8 + length)
     return { data: payload, srcPort, dstPort }
   }
 
@@ -341,9 +348,10 @@ export class SocketRegistry {
     return { localPort }
   }
 
-  #tcpConnect(record, { port, address }) {
+  #tcpConnect(record, { port, address, localPort = 0 }) {
     assertLocalhost(address)
     assertPort(port, { allowZero: false })
+    assertPort(localPort)
     if (record.kind != null) throw netError('EISCONN', 'socket already in use')
     const listener = this.#tcpListeners.get(port)
     if (listener == null) {
@@ -352,11 +360,28 @@ export class SocketRegistry {
     if (listener.pending.length >= listener.backlog) {
       throw netError('ECONNREFUSED', 'listen backlog full')
     }
+    if (localPort !== 0) {
+      // bind 済みクライアントポート。listen 中・使用中の接続と
+      // 同じローカルポートは使えない（TIME_WAIT は無い）。
+      if (this.#tcpListeners.has(localPort)) {
+        throw netError('EADDRINUSE', `port in use: ${localPort}`)
+      }
+      for (const other of this.#slots.values()) {
+        if (other.kind === 'tcp-conn' && other.localPort === localPort) {
+          throw netError('EADDRINUSE', `port in use: ${localPort}`)
+        }
+      }
+    }
     record.kind = 'tcp-conn'
     record.remotePort = port
-    record.localPort = this.#allocEphemeral(new Set())
+    record.localPort = localPort !== 0
+      ? localPort
+      : this.#allocEphemeral(new Set())
     listener.pending.push(record)
     this.#stats.tcpConnections++
+    // accept 準備状態を listener の rx リングへ1バイトで知らせる
+    // （ゲスト側 poll が acceptReady で読む。accept が1バイト消費）。
+    new StdinWriter(listener.sabs.tcpRx).write(new Uint8Array([1]))
     const waiter = listener.acceptWaiters.shift()
     waiter?.()
     return { localPort: record.localPort, remotePort: port }
@@ -377,6 +402,8 @@ export class SocketRegistry {
       await new Promise((resolve) => listener.acceptWaiters.push(resolve))
     }
     const client = listener.pending.shift()
+    // connect 時の accept 準備信号を1バイト消費する
+    new StdinReader(listener.sabs.tcpRx).readAvailable(1)
     const server = this.#slotRecord(pid, newSlot, slotSabs[newSlot])
     if (server.kind != null) throw netError('EINVAL', 'accept slot in use')
     server.kind = 'tcp-conn'
@@ -540,6 +567,8 @@ export class TcpSocket {
   get slot() { return this.#slot }
   get available() { return this.#rx.available }
   get eof() { return this.#rx.eof }
+  /** listen 中で accept 待ち接続があるか（poll 用）。 */
+  get acceptReady() { return this.listening && this.#rx.available > 0 }
 
   listen(port = 0, { address, backlog } = {}) {
     const result = this.#client.call({
@@ -550,9 +579,9 @@ export class TcpSocket {
     return this
   }
 
-  connect(port, address = '127.0.0.1') {
+  connect(port, address = '127.0.0.1', { localPort = 0 } = {}) {
     const result = this.#client.call({
-      op: 'tcp-connect', slot: this.#slot, port, address
+      op: 'tcp-connect', slot: this.#slot, port, address, localPort
     })
     this.localPort = result.localPort
     this.remotePort = result.remotePort
@@ -594,6 +623,39 @@ export class TcpSocket {
   readAvailable(length = 65536) {
     if (this.closed) return new Uint8Array(0)
     return this.#rx.readAvailable(length)
+  }
+
+  /** 消費せずに覗く（MSG_PEEK 用）。無ければ空（eof で判定）。 */
+  peekAvailable(length = 65536) {
+    if (this.closed) return new Uint8Array(0)
+    return this.#rx.peek(length)
+  }
+
+  /**
+   * データか EOF まで待つ。timeoutMs 指定時は期限で false。
+   * listen 中は accept 準備信号も「読める」に数える。
+   */
+  waitReadable(timeoutMs = null) {
+    if (this.closed) return true
+    return this.#rx.waitReadable(timeoutMs)
+  }
+
+  /** 送信リングに空きが出るまで待つ。期限切れは false。 */
+  waitWritable(timeoutMs = null) {
+    if (this.closed) return true
+    return this.#tx.waitWritable(timeoutMs)
+  }
+
+  /**
+   * timeoutMs 以内にデータが来れば読んで返し、来なければ null。
+   * EOF は空。timeoutMs=null は通常のブロッキング read。
+   */
+  readTimed(length = 65536, timeoutMs = null) {
+    if (this.closed) return new Uint8Array(0)
+    if (timeoutMs == null) return this.#rx.read(length)
+    const data = this.#rx.readTimed(length, { vmin: 0, vtimeMs: timeoutMs })
+    if (data.length === 0 && !this.#rx.eof) return null
+    return data
   }
 
   /** 全量書くまでブロック。相手が閉じたら EPIPE。 */
@@ -723,6 +785,61 @@ export class UdpSocket {
       port: datagram.srcPort,
       address: '127.0.0.1'
     }
+  }
+
+  /** 消費せずに先頭データグラムを覗く（MSG_PEEK / FIONREAD 用）。 */
+  peekAvailable(length = 65536) {
+    const datagram = this.#rx.peekReceive()
+    if (datagram == null) return null
+    return {
+      data: datagram.data.subarray(0, length),
+      fullLength: datagram.data.length,
+      port: datagram.srcPort,
+      address: '127.0.0.1'
+    }
+  }
+
+  /** データグラムが来るまで待つ。timeoutMs 指定時は期限で false。 */
+  waitReadable(timeoutMs = null) {
+    const deadline = timeoutMs == null ? null : Date.now() + timeoutMs
+    while (!this.closed && !this.#rx.writerClosed &&
+           this.#rx.peekReceive() == null) {
+      if (deadline == null) {
+        Atomics.wait(this.#rx.header, 0, Atomics.load(this.#rx.header, 0), 100)
+      } else {
+        const remain = deadline - Date.now()
+        if (remain <= 0) return false
+        Atomics.wait(this.#rx.header, 0, Atomics.load(this.#rx.header, 0),
+          Math.min(remain, 100))
+      }
+    }
+    return true
+  }
+
+  /** 送信リングに空きが出るまで待つ。期限切れは false。 */
+  waitWritable(timeoutMs = null) {
+    const deadline = timeoutMs == null ? null : Date.now() + timeoutMs
+    while (!this.closed && this.#tx.free === 0) {
+      if (deadline == null) {
+        Atomics.wait(this.#tx.header, 1, Atomics.load(this.#tx.header, 1), 100)
+      } else {
+        const remain = deadline - Date.now()
+        if (remain <= 0) return false
+        Atomics.wait(this.#tx.header, 1, Atomics.load(this.#tx.header, 1),
+          Math.min(remain, 100))
+      }
+    }
+    return true
+  }
+
+  /**
+   * timeoutMs 以内にデータグラムが来れば返し、来なければ null。
+   * timeoutMs=null は通常のブロッキング recv。
+   */
+  recvTimed(length = 65536, timeoutMs = null) {
+    if (timeoutMs == null) return this.recv(length)
+    if (!this.waitReadable(timeoutMs)) return null
+    return this.recvAvailable(length)
   }
 
   close() {

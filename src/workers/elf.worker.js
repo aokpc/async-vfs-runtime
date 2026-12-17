@@ -81,6 +81,7 @@ onInit(async (guest) => {
     stdout: guest.stdout,
     stderr: guest.stderr,
     spawnClient: guest.spawnClient,
+    netClient: guest.netClient,
     unixSocketHosts,
     onEmulator: (value) => { emulator = value }
   })

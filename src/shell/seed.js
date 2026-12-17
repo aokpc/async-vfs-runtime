@@ -39,6 +39,7 @@ const README = `# async-vfs-runtime shell 使い方
     elf fs-test.elf             同梱サンプルELF（FS読み書き）
     elf wayland-client.elf      Wayland GUIサンプルELF
     elf x11-client.elf          X11 GUIサンプルELF
+    elf net-test.elf            AF_INET localhost TCP/UDPサンプルELF
 
 表示:
     wayland                     Wayland canvas overlayの表示切替
@@ -469,6 +470,7 @@ Linux x86-64 ELFはblink fork（x86エミュレータ）で実行します。
     elf fs-test.elf
     elf wayland-client.elf
     elf x11-client.elf
+    elf net-test.elf
 
 - hello.elf: 標準出力へ挨拶を出す最小サンプル
 - fs-test.elf: 共有FSへの読み書きを確認するサンプル
@@ -478,6 +480,9 @@ Linux x86-64 ELFはblink fork（x86エミュレータ）で実行します。
 - x11-client.elf: X11 GUIサンプル。同様にoverlayへ自動表示され、
   マウス移動・クリック・キー入力で終了します。
   ソースは assets/elf/x11-client.c
+- net-test.elf: AF_INET localhost（127.0.0.1のみ）TCP echo +
+  UDP送受信サンプル。Node/Pythonプロセスとも通信できます。
+  ソースは assets/elf/net-test.c
 
 自分のELFファイルは、FSへ置いてパス指定で実行できます。
 

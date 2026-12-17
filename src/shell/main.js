@@ -47,7 +47,8 @@ const ASSETS = {
   elfHello: new URL('../../assets/elf/hello.elf', import.meta.url).href,
   elfFsTest: new URL('../../assets/elf/fs-test.elf', import.meta.url).href,
   elfWayland: new URL('../../assets/elf/wayland-client.elf', import.meta.url).href,
-  elfX11: new URL('../../assets/elf/x11-client.elf', import.meta.url).href
+  elfX11: new URL('../../assets/elf/x11-client.elf', import.meta.url).href,
+  elfNetTest: new URL('../../assets/elf/net-test.elf', import.meta.url).href
 }
 
 function waylandVisible() {
@@ -576,7 +577,8 @@ async function execCommand(argv, redirect) {
           'hello.elf': ASSETS.elfHello,
           'fs-test.elf': ASSETS.elfFsTest,
           'wayland-client.elf': ASSETS.elfWayland,
-          'x11-client.elf': ASSETS.elfX11
+          'x11-client.elf': ASSETS.elfX11,
+          'net-test.elf': ASSETS.elfNetTest
         })
         return await runSpec({
           runtime: 'elf', elfBytes,
