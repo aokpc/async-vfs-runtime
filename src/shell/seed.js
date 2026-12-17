@@ -69,6 +69,10 @@ Python:
         overlayのcanvasをクリックしてキーを押すと終了します。
     python examples/python/tkinter_gui.py
         tkinterシムのCanvas/Button/Entry。OKボタンで終了します。
+    tkinter native / tkinter shim
+        tkinterの実装切替。既定はshim（日本語可）。nativeは
+        本家Tcl/Tk 9.0（日本語フォント不可、資産約5MBを初回取得）で、
+        以後のpython実行に適用されます。
     python examples/python/pyside6_gui.py
         PySide6シムのQWidget/QPushButton。Quitボタンで終了します。
     python examples/python/threading_demo.py

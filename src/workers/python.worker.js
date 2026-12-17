@@ -7,6 +7,8 @@ import { AsyncFsClient, SyncFsClient } from '../vfs/clients.js'
 import { StdinReader } from '../vfs/protocol.js'
 import { mountPyodideFs, probePyodideFs } from '../runtimes/python.js'
 import { DisplayBridge } from '../display/python-shim/bridge.js'
+import { installX11Bridge } from '../display/x11-bridge.js'
+import { resolveTkinterMode } from '../display/tkinter-mode.js'
 
 let pyodide = null
 let baselineModules = null
@@ -220,6 +222,69 @@ async function installDisplayShims(options = {}) {
   shimsInstalled = true
 }
 
+// 本家 tkinter（Tcl/Tk 9.0 + libX11 静的リンク _tkinter side module）。
+// 資産は native 指定の実行でのみ遅延取得する（.so 約 3.7MB +
+// tk-assets.zip 約 1.5MB。HTTP キャッシュと worker 内キャッシュで
+// 2 回目以降は再取得しない）。取得先は options.tkinterAssets
+// （{so, zip} に URL 文字列か Uint8Array）で差し替え可能、既定は
+// assets/tkinter/ 配下。X11 接続は msg.display.x11Channels の
+// SAB プールを x11-bridge 経由でホスト側 XWayland シムへ中継する。
+let nativeTkinterInstalled = false
+async function assetBytes(value, defaultPath) {
+  if (value instanceof Uint8Array) return value
+  if (value instanceof ArrayBuffer) return new Uint8Array(value)
+  const url = value ?? new URL(defaultPath, import.meta.url)
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`tkinter asset fetch failed: ${res.status} ${url}`)
+  return new Uint8Array(await res.arrayBuffer())
+}
+async function installNativeTkinter(options = {}) {
+  if (nativeTkinterInstalled || pyodide == null) return
+  const assets = options.tkinterAssets ?? {}
+  const [so, zip] = await Promise.all([
+    assetBytes(assets.so,
+      '../../assets/tkinter/_tkinter.cpython-314-wasm32-emscripten.so'),
+    assetBytes(assets.zip, '../../assets/tkinter/tk-assets.zip')
+  ])
+  pyodide.FS.writeFile(
+    '/lib/python3.14/site-packages/' +
+    '_tkinter.cpython-314-wasm32-emscripten.so', so)
+  pyodide.FS.writeFile('/tmp/tk-assets.zip', zip)
+  pyodide.runPython(
+    'import zipfile\n' +
+    'zipfile.ZipFile("/tmp/tk-assets.zip").extractall("/tkassets")')
+  nativeTkinterInstalled = true
+}
+
+// tkinter の実装切替を sys.path 順序で確定する。native は
+// /tkassets（本家 tkinter パッケージ）を、shim は /avfs-shims
+// （tkinter.py）を先頭に置く。warm pool 再利用で前 run の順序が
+// 残っていても毎 run ここで並べ替える。
+function applyTkinterMode(mode) {
+  pyodide.runPython(
+    'import os, sys\n' +
+    `os.environ["AVFS_TKINTER"] = ${JSON.stringify(mode)}\n` +
+    'for _p in ("/tkassets", "/avfs-shims"):\n' +
+    '    while _p in sys.path:\n' +
+    '        sys.path.remove(_p)\n' +
+    (mode === 'native'
+      ? 'os.environ["DISPLAY"] = ":0"\n' +
+        'os.environ["TCL_LIBRARY"] = "/tkassets/tcl9.0"\n' +
+        'os.environ["TK_LIBRARY"] = "/tkassets/tk9.0"\n' +
+        'sys.path[0:0] = ["/tkassets", "/avfs-shims"]\n'
+      : 'sys.path[0:0] = ["/avfs-shims"]\n') +
+    'del _p')
+  // C 側 getenv（Tk の DISPLAY / TCL_LIBRARY 参照）へも反映する。
+  // os.environ は Emscripten environ と同期するはずだが、warm pool
+  // 再利用時の取りこぼしを避けて ENV へ直接書く。
+  const ENV = pyodide._module?.ENV
+  if (ENV != null && mode === 'native') {
+    ENV.DISPLAY = ':0'
+    ENV.TCL_LIBRARY = '/tkassets/tcl9.0'
+    ENV.TK_LIBRARY = '/tkassets/tk9.0'
+  }
+}
+
 self.addEventListener('message', async (event) => {
   const msg = event.data
   if (msg.type === 'prewarm') {
@@ -311,6 +376,25 @@ self.addEventListener('message', async (event) => {
     // ブリッジは実行ごとに差し替え、終了時に外す（warm pool 再利用対策）。
     if (msg.display != null) {
       await installDisplayShims(msg.options ?? {})
+      // tkinter 切替: 既定 shim（日本語グリフ内蔵）。native は
+      // options.tkinter / env.AVFS_TKINTER / display.tkinter で明示し、
+      // X11 チャネルプール（createPythonDisplay が発行）が必須。
+      let tkinterMode = resolveTkinterMode({
+        env: msg.env, options: msg.options, display: msg.display
+      })
+      if (tkinterMode === 'native' && msg.display.x11Channels == null) {
+        guest.stderr.write(
+          'warning: AVFS_TKINTER=native but no X11 channels in ' +
+          'display spec; falling back to tkinter shim\n')
+        tkinterMode = 'shim'
+      }
+      if (tkinterMode === 'native') {
+        // ブリッジは _tkinter import 前に設置し、run ごとに差し替える
+        installX11Bridge(msg.display.x11Channels)
+        await installNativeTkinter(msg.options ?? {})
+      }
+      guest.tkinterMode = tkinterMode
+      applyTkinterMode(tkinterMode)
       guest.displayBridge = new DisplayBridge(msg.display)
       pyodide.globals.set('__avfs_display_bridge__', guest.displayBridge)
       pyodide.runPython(
@@ -369,9 +453,14 @@ self.addEventListener('message', async (event) => {
         'builtins.__avfs_display_bridge__ = None')
     } catch { /* Pyodide 未ロード時は無視 */ }
     try { guest.displayBridge?.close() } catch { /* 既に閉じていれば無視 */ }
+    // 本家 tkinter は Tcl interp と X 接続がプロセス寿命で残り、
+    // 次 run の新チャネルへ張り替えられない（実測: 2 回目の native
+    // Tk() が旧接続で固まる）。native 使用後は warm pool へ戻さず
+    // worker を終了させる。
+    const reusable = guest.tkinterMode !== 'native'
     currentGuest = null
     self.postMessage({
-      type: 'exit', code, heapBytes: heapBytes(), reusable: true
+      type: 'exit', code, heapBytes: heapBytes(), reusable
     })
   }
 })

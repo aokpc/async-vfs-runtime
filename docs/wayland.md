@@ -1272,3 +1272,44 @@ main thread のシムへ接続する形になり、GUI でも Worker 実行
 （kill 可能）になった。詳細は docs/java-openjdk.md の
 「Java GUI Worker化」節。ページ実行（overlay/copy）は
 フォールバックとして残る。
+
+## 本家 tkinter（Tcl/Tk 9.0）配線とシム切替（2026-12-17）
+
+PoC（`forks/tkinter/`）で成立した本家 `_tkinter`（Tcl/Tk 9.0.5 +
+libX11/libxcb 静的リンク side module、ソケットシムで XWayland
+シムへ中継）を本体へ配線し、現行シムと切替可能にした。
+
+- 切替: `options.tkinter` > `env.AVFS_TKINTER` > `display.tkinter`
+  の順で解決（`src/display/tkinter-mode.js`）。値は `shim` /
+  `native`。**既定は `shim`**。本家は X コアフォントのみで
+  日本語グリフが無く、既定にすると日本語表示が後退するため。
+  本家は ttk/Tcl まで実物が要る場合に明示指定する。
+- ホスト配線: `createPythonDisplay(compositor, xwaylandShim,
+  {env})`（`src/display/python-display.js`）が Wayland SAB
+  チャネル＋wl_shm pool と、native 時のみ X11 SAB チャネル
+  プール 4 本（`src/display/x11-bridge.js`、main 側 pump は
+  `src/display/x11-pump.js`）を発行し、ProcessManager
+  `spec.display` 形式で返す。終了後に `close()` を呼ぶ。
+  Manager は `display.workerDisplay` を python worker の
+  `msg.display` へ渡す。
+- worker 配線: native 指定かつ X11 チャネルがある実行でのみ、
+  `_tkinter` import 前にブリッジを設置し、資産
+  （`assets/tkinter/_tkinter...so` 約 3.7MB +
+  `tk-assets.zip` 約 1.5MB）を遅延取得して site-packages /
+  `/tkassets` へ展開、`DISPLAY=:0` 等を設定し sys.path 先頭を
+  `/tkassets` にする。shim 指定時は `/avfs-shims` を先頭に戻す
+  ため、warm pool 再利用でも run ごとに切り替わる。資産取得先は
+  `options.tkinterAssets`（`{so, zip}` に URL か Uint8Array）で
+  差し替え可能。native 指定でも X11 チャネルが無い場合は警告して
+  shim へフォールバックする。
+- 公開 shell は `tkinter native|shim` コマンドで切り替える
+  （既定 shim）。資産は `assets/tkinter/` に同梱し、native
+  実行時にのみ取得される。
+- 制限: 本家は日本語フォント不可（Xft/fontconfig 未導入）、
+  MIT-SHM / SCM_RIGHTS 非対応、Python から X fd を select する
+  利用法は非対応。詳細は `forks/tkinter/shim/README.md`。
+- 本家使用後の worker は warm pool へ戻さない（exit の
+  `reusable:false`）。Tcl interp と X 接続がプロセス寿命で残り、
+  次 run の新チャネルへ張り替えられないため（2 回目の native
+  `Tk()` が旧接続で固まることを実測）。次回 Python 実行は
+  Pyodide 再ロードになる。

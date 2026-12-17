@@ -308,3 +308,12 @@ warm 再利用時の状態分離と daemon 破棄、tk mainloop 中のスレッ�
   呼ばれる。`settrace` / `setprofile` は保存のみで適用されない。
 - GUI ループ中のスレッド進行速度は poll 上限と描画周期に律速される
   （高負荷時は tick 周期が大きく伸びる実測あり）。
+
+## tkinter 本家/シム切替（2026-12-17）
+
+`import tkinter` は既定で現行シム（日本語グリフ内蔵）を使う。
+本家 Tcl/Tk 9.0（`_tkinter` side module + XWayland シム中継）は
+`options.tkinter='native'` か `env.AVFS_TKINTER=native` の明示
+指定で有効化し、資産約 5MB はその実行時にのみ遅延取得する。
+既定をシムにするのは、本家が X コアフォントのみで日本語表示が
+後退するため。配線詳細は `docs/wayland.md`「本家 tkinter」節。

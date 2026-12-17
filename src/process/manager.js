@@ -460,7 +460,11 @@ export class ProcessManager {
    *   onStdout へ常に Uint8Array が渡る。
    * - display: {channel, buffers} Wayland SAB チャネル対と
    *   wl_shm pool 用事前登録バッファ（C/WASI クライアント用）。
-   *   コンポジタ側への attach は呼び出し側が行う。
+   *   コンポジタ側への attach は呼び出し側が行う。Python 用は
+   *   display.workerDisplay（SAB リング + pool SAB、native tkinter
+   *   時は x11Channels プール含む）を msg.display で worker へ渡す。
+   *   組み立ては src/display/python-display.js の
+   *   createPythonDisplay を使う。
    * - session=true はセッション固定（再利用プールへ戻さない）。
    * - spawn: exec / posix_spawn 委譲チャネルを発行するか。既定は
    *   wasi / elf / node / python で有効、false で無効。ゲスト側は
@@ -696,11 +700,13 @@ export class ProcessManager {
       terminalSize: spec.terminalSize ?? null,
       displayChannel: spec.display?.channel ?? null,
       displayBuffers: spec.display?.buffers ?? null,
+      // Java GUI 用 X プロトコル中継ポート（MessagePort）
       displayPort: spec.display?.port ?? null,
       // Python Worker は SAB リングと pool SAB を msg.display で受ける
       display: spec.display?.workerDisplay ?? null,
       options: spec.options ?? {}
-    }, [channel.port1, ...(spec.display?.port ? [spec.display.port] : [])])
+    }, spec.display?.port != null
+      ? [channel.port1, spec.display.port] : [channel.port1])
     if (spec.stdinData != null) {
       writeStdin(spec.stdinData)
       closeStdin()

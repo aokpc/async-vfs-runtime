@@ -10,6 +10,7 @@ import { WaylandClient, loopbackEndpoint } from '../display/client.js'
 import {
   createSabChannel, createDisplayArena, attachSabChannel
 } from '../display/transport.js'
+import { createPythonDisplay } from '../display/python-display.js'
 import { seedInitialFs } from './seed.js'
 
 const termEl = document.getElementById('term')
@@ -28,6 +29,7 @@ let manager = null
 let daemonWorker = null
 let clangWasmBytes = null
 let clangSysrootPromise = null
+let tkinterMode = 'shim' // tkinter native|shim で切替（既定 shim: 日本語可）
 const compositor = new Compositor({
   width: waylandCanvasEl.width, height: waylandCanvasEl.height
 })
@@ -174,6 +176,7 @@ const HELP = `組み込み: help pwd cd ls cat echo mkdir touch rm clear history
           wasi <file.wasm> [args...]
           elf <file.elf> [args...] / elf hello.elf / elf wayland-client.elf
 表示:     wayland（canvas overlay表示切替）/ wayland-demo
+          tkinter native|shim（本家Tcl/Tkとシムの切替、既定shim）
           Python cv2/tk/PySide6・C/WASI・ELF・Java GUIのwindowで自動表示
 構文:     ; で複数コマンド、> >> で出力リダイレクト、Ctrl+C で中断
 使い方:   cat README.md / テスト用スクリプトは examples/ 配下
@@ -181,21 +184,10 @@ const HELP = `組み込み: help pwd cd ls cat echo mkdir touch rm clear history
 
 function createDisplay(runtime) {
   if (runtime === 'python') {
-    const poolSab = new SharedArrayBuffer(16 * 1024 * 1024)
-    const channel = createSabChannel({
-      buffers: [{ handle: 1, sab: poolSab }]
+    const display = createPythonDisplay(compositor, xwaylandShim, {
+      env: { AVFS_TKINTER: tkinterMode }
     })
-    const attached = attachSabChannel(compositor, channel)
-    return {
-      attached,
-      spec: {
-        channel,
-        buffers: channel.buffers,
-        workerDisplay: {
-          c2s: channel.c2s, s2c: channel.s2c, poolSab, poolHandle: 1
-        }
-      }
-    }
+    return { attached: display, spec: display.spec }
   }
   if (runtime === 'wasi') {
     const arena = createDisplayArena(16 * 1024 * 1024)
@@ -288,7 +280,9 @@ async function runSpec(spec, redirect) {
           WAYLAND_DISPLAY: spec.runtime === 'elf'
             ? '/run/user/1000/wayland-0' : 'wayland-0',
           XDG_RUNTIME_DIR: '/run/user/1000',
-          DISPLAY: ':0'
+          DISPLAY: ':0',
+          ...(spec.runtime === 'python'
+            ? { AVFS_TKINTER: tkinterMode } : {})
         } : {})
       },
       ...(display ? { display: display.spec } : {}),
@@ -483,6 +477,19 @@ async function execCommand(argv, redirect) {
       case 'wayland':
         toggleWayland()
         return 0
+      case 'tkinter': {
+        if (args[0] === 'native' || args[0] === 'shim') {
+          tkinterMode = args[0]
+        } else if (args[0]) {
+          print('tkinter: native か shim を指定')
+          return 1
+        }
+        print(`tkinter: ${tkinterMode}` +
+          (tkinterMode === 'native'
+            ? '（本家Tcl/Tk、日本語フォント不可、資産約5MBを初回取得）'
+            : '（シム、日本語可）'))
+        return 0
+      }
       case 'wayland-demo':
         return await runWaylandDemo()
       case 'java': {
